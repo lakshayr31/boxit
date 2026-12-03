@@ -67,18 +67,23 @@ Headings are tight (`--leading-tight`, negative tracking). Report body uses `--l
 | Text field | `.field` | Border turns fern on focus |
 | Filter chip | `.chip` | Selected chip inverts to pine |
 | Card | `.card` + `.card--link` / `--image` / `--note` / `--file` | Shape depends on what was saved (below) |
-| Card action | `.act` | Icon plus label; delete is icon-only until armed |
+| Card action | `.act`, `.more` | Revealed by the "…" button; delete asks for a second tap |
 | Week panel | `.week`, `.stamp` | The one dark block on the page |
 | Sheet | `.sheet` + `.scrim` | Add, note-after-share, progress |
 | Toast | `.toast` | One at a time, above the bottom bar |
 | Bottom bar | `.tabs` | Two destinations: Saved, Reports |
 | Add button | `.fab` | Floats above the bottom bar on Saved |
 
-Cards are not all the same shape, because the saves are not all the same kind of thing:
+Cards put the picture first (layout B, chosen December 2026):
 
-- **Links** put the thumbnail beside the text so the feed stays quick to scan.
-- **Screenshots** show the image full width, because the image is the content.
-- **Notes** drop the white card for a marigold tint and display type: your own words.
+- **Saves with a picture** (video thumbnails, article images, screenshots): the picture fills the
+  card at `--poster-height`. The title, author and time sit on it in white, over the black fade
+  `--scrim-image`, so they stay readable on any image. The source is a white pill in the top corner.
+- **Saves without a picture** (most Instagram links, some web pages): a tint of the source colour
+  with one big word ("Reel", "Post", or the site name) in place of the picture.
+- **Notes** drop the picture for a marigold card and display type: your own words.
+- **Your note on a save** is a marigold strip under the picture.
+- **Actions** (Open, Add note, Delete) are behind the "…" button, so the feed stays clean.
 
 ## Motion
 
