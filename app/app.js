@@ -1,0 +1,902 @@
+// Boxit front end. No framework, no build step. Your Google Sheet is the database.
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, children = []) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of [].concat(children)) if (child) node.append(child);
+  return node;
+};
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- icons (one consistent 24px line set) ----------
+
+const ICONS = {
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM20 20l-3.6-3.6',
+  plus: 'M12 5v14M5 12h14',
+  saved: 'M7 4h10a1 1 0 0 1 1 1v15l-6-4l-6 4V5a1 1 0 0 1 1-1z',
+  report: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h6M9 17h4',
+  pencil: 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5',
+  open: 'M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  close: 'M6 6l12 12M18 6L6 18',
+  next: 'M9 6l6 6l-6 6',
+  back: 'M15 6l-6 6l6 6',
+  clock: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',
+};
+const SOLID_ICONS = {
+  flame: 'M12.4 2.2c.5 3.4 4.8 5.6 4.8 10.6a5.2 5.2 0 0 1-10.4 0c0-2.1.9-3.7 2.2-4.9.1 1.5.8 2.5 1.8 2.8-.4-3 .3-6 1.6-8.5z',
+  play: 'M9.5 7.5v9l7.5-4.5z',
+};
+
+function icon(name, className = '') {
+  const solid = name in SOLID_ICONS;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', `icon ${solid ? 'solid' : ''} ${className}`.trim());
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', solid ? SOLID_ICONS[name] : ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+// ---------- toast, sheets, confetti ----------
+
+let toastTimer;
+function toast(message, hold = 2600, tick = false) {
+  const node = $('toast');
+  node.replaceChildren(tick ? icon('check') : '', message);
+  node.hidden = true;
+  void node.offsetWidth; // restart the entrance animation
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (node.hidden = true), hold);
+}
+
+function hideAnimated(node) {
+  if (node.hidden) return;
+  if (reducedMotion) {
+    node.hidden = true;
+    return;
+  }
+  node.classList.add('closing');
+  setTimeout(() => {
+    node.hidden = true;
+    node.classList.remove('closing');
+  }, 220);
+}
+
+let modalSheet = null;
+function openSheet(sheet, { modal = true } = {}) {
+  sheet.classList.remove('closing');
+  sheet.hidden = false;
+  if (modal) {
+    modalSheet = sheet;
+    $('scrim').classList.remove('closing');
+    $('scrim').hidden = false;
+  }
+}
+function closeSheet(sheet) {
+  hideAnimated(sheet);
+  if (modalSheet === sheet) {
+    modalSheet = null;
+    hideAnimated($('scrim'));
+  }
+}
+$('scrim').addEventListener('click', () => modalSheet && closeSheet(modalSheet));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && modalSheet) closeSheet(modalSheet);
+});
+
+function confetti() {
+  if (reducedMotion) return;
+  const colours = ['var(--spark)', 'var(--primary)', 'var(--danger)', 'var(--text)'];
+  const box = $('confetti');
+  const pieces = Array.from({ length: 28 }, (_, i) => {
+    const piece = document.createElement('i');
+    const angle = (i / 28) * Math.PI * 2;
+    const distance = 120 + Math.random() * 160;
+    piece.style.background = colours[i % colours.length];
+    piece.style.setProperty('--dx', `${Math.cos(angle) * distance}px`);
+    piece.style.setProperty('--dy', `${Math.sin(angle) * distance + 140}px`);
+    piece.style.setProperty('--rot', `${Math.random() * 720 - 360}deg`);
+    piece.style.animationDelay = `${Math.random() * 90}ms`;
+    return piece;
+  });
+  box.replaceChildren(...pieces);
+  setTimeout(() => box.replaceChildren(), 1500);
+}
+
+// ---------- connecting this phone to the sheet ----------
+
+function showConnect() {
+  $('app').hidden = true;
+  $('connect').hidden = false;
+  document.body.classList.add('connecting');
+}
+
+$('connect-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const error = $('connect-error');
+  const button = event.target.querySelector('button');
+  error.hidden = true;
+  const config = { url: $('connect-url').value.trim(), key: $('connect-key').value.trim() };
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(config.url) && location.hostname !== 'localhost') {
+    error.textContent = 'That does not look like a web app URL. It should end in /exec.';
+    error.hidden = false;
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Connecting…';
+  try {
+    await Boxit.call('ping', {}, config);
+  } catch (err) {
+    error.textContent =
+      err.message === 'bad_key'
+        ? 'The key does not match. Copy it again from the sheet (Boxit menu → Show my key).'
+        : 'Could not reach your sheet. Check the URL, and that the web app is deployed for "Anyone".';
+    error.hidden = false;
+    button.disabled = false;
+    button.textContent = 'Connect';
+    return;
+  }
+  await Boxit.kvSet('config', config);
+  location.reload();
+});
+
+async function disconnect() {
+  await Boxit.kvDelete('config');
+  await Boxit.kvDelete('feed');
+  location.reload();
+}
+
+// ---------- streaks, the week, and stamps ----------
+
+const dayKey = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const shiftDay = (d, by) => {
+  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  copy.setDate(copy.getDate() + by);
+  return copy;
+};
+
+function computeStats(items) {
+  const perDay = new Map();
+  const dated = [];
+  for (const item of items) {
+    const date = new Date(item.saved_at);
+    if (isNaN(date)) continue;
+    const key = dayKey(date);
+    perDay.set(key, (perDay.get(key) || 0) + 1);
+    dated.push({ key, source: item.source });
+  }
+
+  const today = new Date();
+  const todayKey = dayKey(today);
+  const savedToday = perDay.has(todayKey);
+
+  // A streak survives until the end of today, so yesterday still counts before you save.
+  let streak = 0;
+  let cursor = savedToday ? today : shiftDay(today, -1);
+  while (perDay.has(dayKey(cursor))) {
+    streak += 1;
+    cursor = shiftDay(cursor, -1);
+  }
+
+  let best = 0;
+  let run = 0;
+  let previous = null;
+  for (const key of [...perDay.keys()].sort()) {
+    const date = new Date(`${key}T00:00:00`);
+    run = previous && Math.round((date - previous) / 86400000) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = date;
+  }
+
+  const monday = shiftDay(today, -((today.getDay() + 6) % 7));
+  const week = [];
+  const weekKeys = new Set();
+  let weekCount = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = shiftDay(monday, i);
+    const key = dayKey(date);
+    const count = perDay.get(key) || 0;
+    weekKeys.add(key);
+    weekCount += count;
+    week.push({
+      name: date.toLocaleDateString(undefined, { weekday: 'narrow' }),
+      fullName: date.toLocaleDateString(undefined, { weekday: 'long' }),
+      count,
+      today: key === todayKey,
+      future: key > todayKey,
+    });
+  }
+  const weekSources = new Set(dated.filter((d) => weekKeys.has(d.key)).map((d) => d.source)).size;
+
+  return {
+    total: items.length, streak, savedToday, best, week, weekCount, weekSources,
+    todayCount: perDay.get(todayKey) || 0,
+  };
+}
+
+const STAMPS = [
+  { id: 'first', mark: '1', name: 'First save', need: 'Save one thing', test: (s) => s.total >= 1 },
+  { id: 'ten', mark: '10', name: 'Ten saved', need: 'Save 10 things', test: (s) => s.total >= 10 },
+  { id: 'fifty', mark: '50', name: 'Fifty saved', need: 'Save 50 things', test: (s) => s.total >= 50 },
+  { id: 'hundred', mark: '100', name: 'A hundred saved', need: 'Save 100 things', test: (s) => s.total >= 100 },
+  { id: 'streak3', mark: '3d', name: '3-day streak', need: 'Save 3 days running', green: true, test: (s) => s.best >= 3 },
+  { id: 'streak7', mark: '7d', name: '7-day streak', need: 'Save 7 days running', green: true, test: (s) => s.best >= 7 },
+  { id: 'streak30', mark: '30d', name: '30-day streak', need: 'Save 30 days running', green: true, test: (s) => s.best >= 30 },
+  { id: 'mix', mark: '×4', name: 'Wide net', need: '4 sources in one week', green: true, test: (s) => s.weekSources >= 4 },
+];
+
+let earned = null; // ids of stamps already awarded; null until loaded from the phone
+let stats = computeStats([]);
+let lastTodayCount = null;
+
+async function updateProgress({ celebrate }) {
+  stats = computeStats(state.items);
+  if (earned === null) earned = new Set((await Boxit.kvGet('earned')) || []);
+
+  const fresh = STAMPS.filter((s) => s.test(stats) && !earned.has(s.id));
+  if (fresh.length) {
+    fresh.forEach((s) => earned.add(s.id));
+    await Boxit.kvSet('earned', [...earned]);
+    if (celebrate) {
+      confetti();
+      toast(`New stamp: ${fresh[fresh.length - 1].name}`, 3800);
+    }
+  }
+
+  const grew = lastTodayCount !== null && stats.todayCount > lastTodayCount;
+  lastTodayCount = stats.todayCount;
+  renderWeek(grew);
+  renderStreak(grew);
+}
+
+function renderStreak(pop) {
+  const pill = $('streak');
+  pill.className = `streak-pill ${stats.streak > 0 ? 'lit' : ''} ${pop ? 'pop' : ''}`.trim();
+  pill.setAttribute(
+    'aria-label',
+    stats.streak > 0 ? `${stats.streak}-day streak. Show your progress.` : 'No streak yet. Show your progress.'
+  );
+  pill.replaceChildren(icon('flame'), String(stats.streak));
+}
+
+function renderWeek(pop) {
+  const n = stats.weekCount;
+  const headline = n === 0 ? 'Nothing saved yet this week' : `${n} saved this week`;
+  let sub;
+  if (stats.streak >= 2 && stats.savedToday) sub = `${stats.streak}-day streak. Today is stamped.`;
+  else if (stats.streak >= 1 && !stats.savedToday) sub = `${stats.streak}-day streak. Save something today to keep it.`;
+  else if (stats.savedToday) sub = 'Today is stamped. Save tomorrow to start a streak.';
+  else sub = "Share something to fill today's stamp.";
+
+  $('week').setAttribute('aria-label', `${headline}. ${sub} Show your progress.`);
+  $('week').replaceChildren(
+    el('span', { class: 'week-headline', text: headline }),
+    el('span', { class: 'week-sub', text: sub }),
+    el(
+      'span',
+      { class: 'week-days' },
+      stats.week.map((day) =>
+        el(
+          'span',
+          {
+            class: ['week-day', day.count && 'done', day.today && 'today', day.future && 'future', day.today && pop && 'pop']
+              .filter(Boolean)
+              .join(' '),
+          },
+          [el('span', { text: day.name }), el('span', { class: 'stamp', text: day.count ? String(day.count) : '' })]
+        )
+      )
+    )
+  );
+}
+
+function openProgress() {
+  const sheet = $('progress');
+  const days = (n) => (n === 1 ? 'day' : 'days');
+  sheet.replaceChildren(
+    el('div', { class: 'sheet-head' }, [
+      el('h2', { text: 'Your box so far' }),
+      el('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Close', onclick: () => closeSheet(sheet) }, [icon('close')]),
+    ]),
+    el('div', { class: 'stats' }, [
+      el('div', { class: 'stat' }, [el('b', { text: String(stats.total) }), el('span', { text: 'saved in all' })]),
+      el('div', { class: 'stat' }, [el('b', { text: String(stats.streak) }), el('span', { text: `${days(stats.streak)}, current streak` })]),
+      el('div', { class: 'stat' }, [el('b', { text: String(stats.best) }), el('span', { text: `${days(stats.best)}, longest streak` })]),
+    ]),
+    el('h2', { text: 'Stamps' }),
+    el(
+      'div',
+      { class: 'badges' },
+      STAMPS.map((stamp) => {
+        const has = earned && earned.has(stamp.id);
+        return el('div', { class: `badge ${has ? 'earned' : ''} ${stamp.green ? 'green' : ''}`.trim() }, [
+          el('div', { class: 'badge-mark', text: stamp.mark }),
+          el('span', { text: has ? stamp.name : stamp.need }),
+        ]);
+      })
+    )
+  );
+  openSheet(sheet);
+}
+
+$('week').addEventListener('click', openProgress);
+$('streak').addEventListener('click', openProgress);
+
+// ---------- feed ----------
+
+const FILTERS = [
+  { label: 'All', test: () => true },
+  { label: 'YouTube', test: (i) => i.source === 'youtube' },
+  { label: 'Instagram', test: (i) => i.source === 'instagram' },
+  { label: 'Web', test: (i) => i.source === 'web' },
+  { label: 'Screenshots', test: (i) => i.kind === 'image' },
+  { label: 'Notes', test: (i) => i.kind === 'note' },
+];
+
+const SOURCE_NAMES = {
+  youtube: 'YouTube', instagram: 'Instagram', x: 'X', reddit: 'Reddit', linkedin: 'LinkedIn',
+  tiktok: 'TikTok', github: 'GitHub', spotify: 'Spotify', upload: 'Screenshot', note: 'Note',
+};
+
+const state = { items: [], filter: 0, query: '', loaded: false };
+const justSaved = new Set(); // ids that should land with the save animation, once
+
+function renderChips() {
+  $('chips').replaceChildren(
+    ...FILTERS.map((filter, index) =>
+      el('button', {
+        class: 'chip',
+        type: 'button',
+        'aria-pressed': String(index === state.filter),
+        text: filter.label,
+        onclick: () => {
+          state.filter = index;
+          renderChips();
+          renderFeed();
+        },
+      })
+    )
+  );
+}
+
+function dayLabel(date) {
+  const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((start(new Date()) - start(date)) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return date.toLocaleDateString(undefined, {
+    weekday: 'long', day: 'numeric', month: 'long',
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  });
+}
+
+function sourceLabel(item) {
+  if (item.kind === 'file') return 'File';
+  if (SOURCE_NAMES[item.source]) return SOURCE_NAMES[item.source];
+  try {
+    return new URL(item.url).hostname.replace(/^www\./, '');
+  } catch {
+    return 'Link';
+  }
+}
+
+const safeLink = (url) => (/^https?:\/\//i.test(url || '') ? url : null);
+
+// Screenshots live in your Drive. Fetch each once, then keep a copy on the phone.
+async function loadScreenshot(img, fileId) {
+  try {
+    const cache = await caches.open('boxit-files');
+    const cacheKey = `./_file/${encodeURIComponent(fileId)}`;
+    let res = await cache.match(cacheKey);
+    if (!res) {
+      const { type, data } = await Boxit.call('file', { file_id: fileId });
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      res = new Response(new Blob([bytes], { type }));
+      await cache.put(cacheKey, res.clone());
+    }
+    img.src = URL.createObjectURL(await res.blob());
+  } catch {
+    img.remove();
+  }
+}
+
+const lazyShots = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      lazyShots.unobserve(entry.target);
+      loadScreenshot(entry.target, entry.target.dataset.file);
+    }
+  },
+  { rootMargin: '400px' }
+);
+
+function card(item) {
+  const when = new Date(item.saved_at);
+  const openUrl = safeLink(item.url) || safeLink(item.file_link);
+  const node = el('article', { class: `card card--${item.kind}` });
+  if (justSaved.has(item.id)) {
+    justSaved.delete(item.id);
+    node.classList.add('is-new');
+  }
+
+  if (item.kind === 'image' && item.file_id) {
+    const img = el('img', { class: 'shot', alt: 'Screenshot', 'data-file': item.file_id });
+    lazyShots.observe(img);
+    node.append(img);
+  }
+
+  const body = el('div', { class: 'card-body' }, [
+    el('div', { class: 'meta' }, [
+      el('span', { class: 'src' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
+      !isNaN(when) && el('time', { text: when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }),
+    ]),
+  ]);
+
+  if (item.kind === 'note') {
+    if (item.title) body.append(el('h3', { class: 'title', text: item.title }));
+    body.append(el('p', { class: 'note plain', text: item.note || '' }));
+  } else {
+    if (item.kind !== 'image') {
+      const titleText = item.title || 'Untitled';
+      body.append(
+        el('h3', { class: 'title' }, [
+          openUrl
+            ? el('a', { href: openUrl, target: '_blank', rel: 'noopener noreferrer', text: titleText })
+            : document.createTextNode(titleText),
+        ])
+      );
+    }
+    if (item.author) body.append(el('p', { class: 'byline', text: item.author }));
+    if (item.description) body.append(el('p', { class: 'desc', text: item.description }));
+  }
+
+  const main = el('div', { class: 'card-main' }, [body]);
+  if (item.kind === 'link' && safeLink(item.image_url)) {
+    const wrap = el('div', { class: 'thumb-wrap' });
+    const img = el('img', {
+      class: 'thumb', src: item.image_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
+    });
+    img.addEventListener('error', () => wrap.remove());
+    wrap.append(img, item.source === 'youtube' ? icon('play', 'play') : '');
+    main.append(wrap);
+  }
+  node.append(main);
+  // Your own note spans the full card, under the title and thumbnail.
+  if (item.kind !== 'note' && item.note) node.append(el('p', { class: 'note', text: item.note }));
+
+  const editor = el('div', { class: 'note-edit', hidden: true });
+  const deleteButton = el('button', { class: 'act danger', type: 'button', 'aria-label': 'Delete' }, [icon('trash')]);
+  let armTimer;
+  const disarm = () => {
+    deleteButton.classList.remove('armed');
+    deleteButton.replaceChildren(icon('trash'));
+  };
+  deleteButton.addEventListener('click', async () => {
+    if (!deleteButton.classList.contains('armed')) {
+      deleteButton.classList.add('armed');
+      deleteButton.replaceChildren(icon('trash'), 'Tap again to delete');
+      armTimer = setTimeout(disarm, 3000);
+      return;
+    }
+    clearTimeout(armTimer);
+    deleteButton.disabled = true;
+    try {
+      await Boxit.call('delete', { id: item.id });
+      state.items = state.items.filter((i) => i.id !== item.id);
+      Boxit.kvSet('feed', state.items);
+      node.classList.add('leaving');
+      setTimeout(() => node.remove(), reducedMotion ? 0 : 220);
+      updateProgress({ celebrate: false });
+      toast('Deleted');
+    } catch {
+      deleteButton.disabled = false;
+      disarm();
+      toast('Could not delete that');
+    }
+  });
+
+  node.append(
+    el('div', { class: 'actions' }, [
+      openUrl &&
+        el('a', { class: 'act open', href: openUrl, target: '_blank', rel: 'noopener noreferrer' }, [icon('open'), 'Open']),
+      el('button', { class: 'act', type: 'button', onclick: () => openEditor(editor, item) }, [
+        icon('pencil'),
+        item.kind === 'note' ? 'Edit' : item.note ? 'Edit note' : 'Add note',
+      ]),
+      deleteButton,
+    ]),
+    editor
+  );
+  return node;
+}
+
+function openEditor(editor, item) {
+  if (!editor.hidden) {
+    editor.hidden = true;
+    return;
+  }
+  const area = el('textarea', { class: 'field', 'aria-label': 'Note', placeholder: 'Why did this catch your eye?' });
+  area.value = item.note || '';
+  const save = el('button', { class: 'btn btn-primary', type: 'button', text: 'Save note' });
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      await Boxit.call('note', { id: item.id, note: area.value });
+      item.note = area.value.trim();
+      Boxit.kvSet('feed', state.items);
+      renderFeed();
+      toast('Note saved', 2200, true);
+    } catch {
+      save.disabled = false;
+      toast('Could not save the note');
+    }
+  });
+  editor.replaceChildren(
+    area,
+    el('div', { class: 'row' }, [
+      el('button', { class: 'btn btn-outline', type: 'button', text: 'Cancel', onclick: () => (editor.hidden = true) }),
+      save,
+    ])
+  );
+  editor.hidden = false;
+  area.focus();
+}
+
+function renderFeed() {
+  const feed = $('feed');
+  if (!state.loaded && !state.items.length) {
+    feed.replaceChildren(...[0, 1, 2].map(() => el('div', { class: 'skeleton' })));
+    return;
+  }
+
+  const query = state.query.toLowerCase();
+  const items = state.items.filter(
+    (item) =>
+      FILTERS[state.filter].test(item) &&
+      (!query ||
+        [item.title, item.description, item.note, item.url, item.shared_text, item.author].some((v) =>
+          (v || '').toLowerCase().includes(query)
+        ))
+  );
+
+  const nodes = [];
+  if (!items.length) {
+    const filtered = state.filter !== 0 || query;
+    nodes.push(
+      el('div', { class: 'empty' }, [
+        el('div', { class: 'empty-stamp' }, [icon(filtered ? 'search' : 'plus')]),
+        el('h2', { text: filtered ? 'Nothing matches' : 'Nothing saved yet' }),
+        el('p', {
+          text: filtered
+            ? 'Try another filter or a different word.'
+            : 'In any app, tap Share and choose Boxit. It lands here.',
+        }),
+      ])
+    );
+  }
+  let lastDay = '';
+  for (const item of items) {
+    const date = new Date(item.saved_at);
+    const day = isNaN(date) ? 'Earlier' : dayLabel(date);
+    if (day !== lastDay) {
+      nodes.push(el('h2', { class: 'day', text: day }));
+      lastDay = day;
+    }
+    nodes.push(card(item));
+  }
+  nodes.push(
+    el('div', { class: 'foot' }, [
+      el('button', { class: 'btn btn-quiet', type: 'button', text: 'Disconnect this phone', onclick: disconnect }),
+    ])
+  );
+  feed.replaceChildren(...nodes);
+}
+
+async function refreshFeed({ celebrate = false } = {}) {
+  try {
+    const { items } = await Boxit.call('list', { limit: 1000 });
+    state.items = items;
+    Boxit.kvSet('feed', items);
+    // The first sync on a phone may bring in months of saves. Award those stamps quietly.
+    if (!(await Boxit.kvGet('synced'))) {
+      celebrate = false;
+      await Boxit.kvSet('synced', true);
+    }
+  } catch (err) {
+    if (err.message === 'bad_key') toast('Your sheet no longer accepts this key. Reconnect.', 5000);
+    else if (!state.items.length) toast('Could not reach your sheet.', 4000);
+  }
+  state.loaded = true;
+  renderFeed();
+  await updateProgress({ celebrate });
+}
+
+// ---------- the upload queue ----------
+
+async function showWaiting() {
+  const count = (await Boxit.pendingAll()).length;
+  const banner = $('waiting');
+  banner.hidden = count === 0;
+  banner.replaceChildren(
+    icon('clock'),
+    count === 1 ? '1 save is waiting to upload. Tap to try now.' : `${count} saves are waiting to upload. Tap to try now.`
+  );
+  return count;
+}
+
+async function upload({ announce, fromShare = false }) {
+  if (announce) toast('Saving…', 15000);
+  const sent = await Boxit.flush().catch(() => 0);
+  const left = await showWaiting();
+  if (announce) {
+    if (left) toast('Kept on this phone. It will upload when you are online.', 4500);
+    else toast('Saved', 2200, true);
+  }
+  await refreshFeed({ celebrate: !left && (sent > 0 || fromShare) });
+  // Titles and thumbnails arrive a moment after the save.
+  if (!left) setTimeout(() => refreshFeed(), 6000);
+  return left;
+}
+
+$('waiting').addEventListener('click', () => upload({ announce: true }));
+window.addEventListener('online', () => upload({ announce: false }));
+
+// ---------- reports ----------
+
+function inline(text) {
+  // Bold, italics, code, [links](https://…) and bare links. Everything else stays plain text.
+  const out = [];
+  const pattern =
+    /(\*\*([^*]+)\*\*)|(`([^`]+)`)|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(https?:\/\/[^\s<>)]+)|(\*([^*\s][^*]*)\*)/g;
+  let last = 0;
+  let match;
+  while ((match = pattern.exec(text))) {
+    if (match.index > last) out.push(document.createTextNode(text.slice(last, match.index)));
+    if (match[1]) out.push(el('strong', { text: match[2] }));
+    else if (match[3]) out.push(el('code', { text: match[4] }));
+    else if (match[5]) out.push(el('a', { href: match[7], target: '_blank', rel: 'noopener noreferrer', text: match[6] }));
+    else if (match[8]) out.push(el('a', { href: match[8], target: '_blank', rel: 'noopener noreferrer', text: match[8] }));
+    else if (match[9]) out.push(el('em', { text: match[10] }));
+    last = pattern.lastIndex;
+  }
+  if (last < text.length) out.push(document.createTextNode(text.slice(last)));
+  return out;
+}
+
+function markdown(source) {
+  const root = el('div', { class: 'prose' });
+  let list = null;
+  let paragraph = [];
+  const flush = () => {
+    if (paragraph.length) root.append(el('p', {}, inline(paragraph.join(' '))));
+    paragraph = [];
+  };
+  for (const raw of String(source).replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    const bullet = line.match(/^[-*•]\s+(.*)$/);
+    const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+    if (!bullet && !numbered) list = null;
+    if (!line) flush();
+    else if (heading) (flush(), root.append(el(`h${heading[1].length}`, {}, inline(heading[2]))));
+    else if (/^(-{3,}|\*{3,})$/.test(line)) (flush(), root.append(el('hr')));
+    else if (line.startsWith('>')) (flush(), root.append(el('blockquote', {}, inline(line.replace(/^>\s?/, '')))));
+    else if (bullet || numbered) {
+      flush();
+      const tag = bullet ? 'ul' : 'ol';
+      if (!list || list.tagName.toLowerCase() !== tag) {
+        list = el(tag);
+        root.append(list);
+      }
+      list.append(el('li', {}, inline((bullet || numbered)[1])));
+    } else paragraph.push(line);
+  }
+  flush();
+  return root;
+}
+
+function shortDate(value) {
+  const date = new Date(value);
+  return isNaN(date)
+    ? String(value || '')
+    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+async function loadReports() {
+  const box = $('reports');
+  if (!box.children.length) box.replaceChildren(...[0, 1].map(() => el('div', { class: 'skeleton' })));
+  let reports;
+  try {
+    ({ reports } = await Boxit.call('reports'));
+  } catch {
+    box.replaceChildren(
+      el('div', { class: 'empty' }, [
+        el('h2', { text: 'Reports did not load' }),
+        el('p', { text: 'Check your connection, then open this tab again.' }),
+      ])
+    );
+    return;
+  }
+  if (!reports.length) {
+    box.replaceChildren(
+      el('div', { class: 'empty' }, [
+        el('div', { class: 'empty-stamp' }, [icon('report')]),
+        el('h2', { text: 'No reports yet' }),
+        el('p', { text: 'When your agent writes up your week, it appears here.' }),
+      ])
+    );
+    return;
+  }
+  box.replaceChildren(
+    ...reports.map((report) =>
+      el('button', { class: 'report-row', type: 'button', onclick: () => openReport(report.id) }, [
+        el('span', { class: 'report-text' }, [
+          el('strong', { text: report.title || 'Untitled report' }),
+          el('span', { text: shortDate(report.created_at) }),
+        ]),
+        icon('next'),
+      ])
+    )
+  );
+}
+
+async function openReport(id) {
+  let report;
+  try {
+    ({ report } = await Boxit.call('report', { id }));
+  } catch {
+    return toast('Could not open that report');
+  }
+  $('reports').hidden = true;
+  const view = $('report');
+  view.replaceChildren(
+    el('div', { class: 'report-head' }, [
+      el('button', { class: 'btn btn-outline', type: 'button', onclick: () => showTab('reports') }, [icon('back'), 'Reports']),
+      el('span', { class: 'soft', text: shortDate(report.created_at) }),
+    ]),
+    el('h1', { class: 'report-title', text: report.title || 'Untitled report' }),
+    markdown(report.markdown)
+  );
+  enter(view);
+  scrollTo(0, 0);
+}
+
+// ---------- navigation ----------
+
+function enter(view) {
+  view.hidden = false;
+  view.classList.remove('view-enter');
+  void view.offsetWidth;
+  view.classList.add('view-enter');
+}
+
+function showTab(tab) {
+  for (const button of document.querySelectorAll('.tabs button')) {
+    button.setAttribute('aria-selected', String(button.dataset.tab === tab));
+  }
+  $('view-feed').hidden = tab !== 'feed';
+  $('fab').hidden = tab !== 'feed';
+  $('reports').hidden = tab !== 'reports';
+  $('report').hidden = true;
+  if (!$('share-note').hidden) closeSheet($('share-note'));
+  enter(tab === 'feed' ? $('view-feed') : $('reports'));
+  if (tab === 'reports') loadReports();
+  scrollTo(0, 0);
+}
+
+function buildChrome() {
+  const [savedTab, reportsTab] = document.querySelectorAll('.tabs button');
+  savedTab.replaceChildren(icon('saved'), 'Saved');
+  reportsTab.replaceChildren(icon('report'), 'Reports');
+  for (const button of [savedTab, reportsTab]) {
+    button.addEventListener('click', () => showTab(button.dataset.tab));
+  }
+  $('fab').replaceChildren(icon('plus'));
+  document.querySelector('.search').prepend(icon('search'));
+}
+
+let searchTimer;
+$('search').addEventListener('input', (event) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.query = event.target.value.trim();
+    renderFeed();
+  }, 150);
+});
+
+// ---------- adding by hand ----------
+
+$('fab').addEventListener('click', () => {
+  openSheet($('add'));
+  $('add-input').focus();
+});
+
+$('add').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('add-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  closeSheet($('add'));
+  const id = Boxit.newId();
+  justSaved.add(id);
+  await Boxit.queue({ text, client_id: id });
+  upload({ announce: true });
+});
+
+// ---------- optional note, offered right after a share ----------
+
+function offerNote(clientId, fileCount) {
+  // One share of several screenshots makes several rows; the note goes on the first.
+  const itemId = fileCount > 1 ? `${clientId}-0` : clientId;
+  const sheet = $('share-note');
+  const input = $('share-note-input');
+  $('saved-mark').replaceChildren(icon('check', 'tick draw'), 'Saved');
+  input.value = '';
+  openSheet(sheet, { modal: false });
+  input.focus();
+  $('share-note-skip').onclick = () => closeSheet(sheet);
+  sheet.onsubmit = async (event) => {
+    event.preventDefault();
+    const note = input.value.trim();
+    closeSheet(sheet);
+    if (!note) return;
+    toast('Adding note…', 15000);
+    await Boxit.addNote(clientId, itemId, note).catch(() => {});
+    const left = await showWaiting();
+    if (left) toast('Note kept on this phone. It will upload when you are online.', 4500);
+    else toast('Note added', 2200, true);
+    refreshFeed();
+  };
+}
+
+// ---------- start-up ----------
+
+async function start() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  const params = new URLSearchParams(location.search);
+  const shared = params.get('shared');
+  const sharedId = /^[A-Za-z0-9-]{8,60}$/.test(params.get('id') || '') ? params.get('id') : null;
+  if (shared !== null) history.replaceState(null, '', './');
+
+  if (!(await Boxit.kvGet('config'))) {
+    showConnect();
+    if (shared === '1') toast('Kept on this phone. Connect your sheet to upload it.', 5000);
+    return;
+  }
+
+  $('app').hidden = false;
+  buildChrome();
+  renderChips();
+  state.items = (await Boxit.kvGet('feed')) || [];
+  renderFeed();
+  await updateProgress({ celebrate: false });
+
+  if (shared === '0') toast('Could not read what was shared');
+  const askForNote = shared === '1' && sharedId;
+  if (askForNote) {
+    const fileCount = Number(params.get('n')) || 0;
+    justSaved.add(fileCount > 1 ? `${sharedId}-0` : sharedId);
+    offerNote(sharedId, fileCount);
+  }
+  const left = await upload({ announce: shared === '1' && !askForNote, fromShare: shared === '1' });
+  if (askForNote && left) $('saved-mark').replaceChildren(icon('clock'), 'Kept on this phone');
+}
+
+start();
