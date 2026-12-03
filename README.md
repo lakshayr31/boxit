@@ -44,10 +44,9 @@ The app's files need a web address so Android can install them. No data is store
 GitHub Pages is free:
 
 1. Create a GitHub account and a new **public** repository, for example `boxit`.
-2. Upload everything inside the `app/` folder to the repository (the files themselves, not the folder),
-   including the `fonts/` folder.
+2. Upload this whole project to the repository, keeping the `app/` and `google/` folders.
 3. Repository **Settings → Pages → Deploy from a branch → main / (root) → Save**.
-4. After a minute your app is at `https://YOUR-USERNAME.github.io/boxit/`.
+4. After a minute your app is at `https://YOUR-USERNAME.github.io/boxit/app/`.
 
 Any other static host works too. The app uses relative paths, so it runs from any address.
 
