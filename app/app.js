@@ -121,6 +121,7 @@ function confetti() {
 function showConnect() {
   $('app').hidden = true;
   $('connect').hidden = false;
+  $('connect-version').textContent = `Boxit v${Boxit.version}`;
   document.body.classList.add('connecting');
 }
 
@@ -691,6 +692,7 @@ function renderFeed() {
   nodes.push(
     el('div', { class: 'foot' }, [
       el('button', { class: 'btn btn-quiet', type: 'button', text: 'Disconnect this phone', onclick: disconnect }),
+      el('p', { class: 'version', text: `Boxit v${Boxit.version}` }),
     ])
   );
   feed.replaceChildren(...nodes);

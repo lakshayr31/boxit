@@ -1,7 +1,7 @@
 // Service worker: receives what Android's share menu sends, and keeps the app opening offline.
 importScripts('core.js');
 
-const SHELL = 'boxit-shell-v4';
+const SHELL = `boxit-shell-${Boxit.version}`;
 const SHELL_FILES = [
   './', 'index.html', 'tokens.css', 'styles.css', 'fonts/bricolage-grotesque.woff2', 'fonts/instrument-sans.woff2', 'core.js', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png',

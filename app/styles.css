@@ -471,3 +471,5 @@ body.connecting { display: grid; place-items: center; min-height: 100dvh; paddin
 
 .card.pending { opacity: 0.78; }
 .saving { font-weight: 600; color: var(--primary); }
+
+.version { margin-top: var(--space-3); text-align: center; font-size: var(--text-xs); color: var(--text-soft); }
