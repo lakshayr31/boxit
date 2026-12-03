@@ -495,3 +495,5 @@ body.connecting { display: grid; place-items: center; min-height: 100dvh; paddin
 .saving { font-weight: 700; }
 
 .version { margin-top: var(--space-3); text-align: center; font-size: var(--text-xs); color: var(--text-soft); }
+
+.update { border-style: solid; border-color: var(--primary); color: var(--primary); margin-bottom: var(--space-3); }

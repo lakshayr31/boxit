@@ -795,6 +795,7 @@ async function upload({ announce, fromShare = false }) {
 }
 
 $('waiting').addEventListener('click', () => upload({ announce: true }));
+$('update').addEventListener('click', () => location.reload());
 window.addEventListener('online', () => upload({ announce: false }));
 
 // ---------- reports ----------
@@ -1014,8 +1015,33 @@ function offerNote(clientId, fileCount) {
 
 // ---------- start-up ----------
 
+// ---------- updates ----------
+
+// Checks for a new version every time the app is opened or brought back to the front, and
+// offers a one-tap update as soon as the new files are stored on the phone.
+async function watchForUpdates() {
+  if (!('serviceWorker' in navigator)) return;
+  const hadWorker = Boolean(navigator.serviceWorker.controller);
+  const offer = () => ($('update').hidden = false);
+  // A newer worker taking over means newer files are now stored on the phone.
+  navigator.serviceWorker.addEventListener('controllerchange', () => hadWorker && offer());
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    // If the takeover happened before this page started listening, the stored files tell us.
+    const stored = (await caches.keys()).filter((k) => k.startsWith('boxit-shell-'));
+    const mine = `boxit-shell-${Boxit.version}`;
+    if (hadWorker && stored.length && !stored.includes(mine)) offer();
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  } catch {
+    /* the app still works without the worker; only sharing and offline need it */
+  }
+}
+
 async function start() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  watchForUpdates();
 
   const params = new URLSearchParams(location.search);
   const shared = params.get('shared');

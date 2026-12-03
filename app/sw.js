@@ -9,7 +9,11 @@ const SHELL_FILES = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL).then((cache) => cache.addAll(SHELL_FILES)).then(() => self.skipWaiting())
+    // 'reload' skips the browser's own cache, so a new version never installs stale files.
+    caches
+      .open(SHELL)
+      .then((cache) => cache.addAll(SHELL_FILES.map((f) => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -65,7 +69,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(SHELL).then(async (cache) => {
         const cached = await cache.match(event.request, { ignoreSearch: true });
-        const fresh = fetch(event.request)
+        const fresh = fetch(event.request.url, { cache: 'no-cache' })
           .then((res) => {
             if (res.ok) cache.put(event.request.url.split('?')[0], res.clone()).catch(() => {});
             return res;
