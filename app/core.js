@@ -76,6 +76,10 @@ const Boxit = (() => {
     return btoa(binary);
   }
 
+  // Tells every open Boxit window (and the worker) about an item the sheet has just confirmed.
+  const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('boxit') : null;
+  const announce = (item) => channel && channel.postMessage({ type: 'item', item });
+
   async function flushNow() {
     let saved = 0;
     const followUps = [];
@@ -109,18 +113,29 @@ const Boxit = (() => {
         await pendingDelete(entry.id);
         saved += 1;
         for (const item of result.items || []) {
-          if (item.kind === 'link') followUps.push(call('enrich', { id: item.id }).catch(() => {}));
+          announce(item);
+          if (item.kind === 'link') {
+            // Title and thumbnail are looked up afterwards, so the save itself stays quick.
+            followUps.push(
+              call('enrich', { id: item.id })
+                .then((r) => r.enriched && r.item && announce(r.item))
+                .catch(() => {})
+            );
+          }
         }
       } catch (err) {
         if (err.message === 'bad_key' || err.message === 'not_connected') break;
         // Offline or Google is slow: leave it queued for the next try.
       }
     }
-    await Promise.all(followUps);
-    return saved;
+    return { sent: saved, settled: Promise.all(followUps) };
   }
 
-  /** Upload everything queued. Safe to call from the page and the worker at the same time. */
+  /**
+   * Upload everything queued. Safe to call from the page and the worker at the same time.
+   * Resolves as soon as the saves are in the sheet, with { sent, settled }; `settled` resolves
+   * later, once titles and thumbnails have been looked up.
+   */
   function locked(fn) {
     return typeof navigator !== 'undefined' && navigator.locks
       ? navigator.locks.request('boxit-flush', fn)

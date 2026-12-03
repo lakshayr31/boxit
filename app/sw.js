@@ -1,7 +1,7 @@
 // Service worker: receives what Android's share menu sends, and keeps the app opening offline.
 importScripts('core.js');
 
-const SHELL = 'boxit-shell-v3';
+const SHELL = 'boxit-shell-v4';
 const SHELL_FILES = [
   './', 'index.html', 'tokens.css', 'styles.css', 'fonts/bricolage-grotesque.woff2', 'fonts/instrument-sans.woff2', 'core.js', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png',
@@ -42,7 +42,7 @@ async function receiveShare(event) {
       files,
     });
     // Upload straight away, even if you switch back to the other app immediately.
-    event.waitUntil(Boxit.flush().catch(() => {}));
+    event.waitUntil(Boxit.flush().then((r) => r.settled).catch(() => {}));
     if (self.registration.sync) self.registration.sync.register('boxit-flush').catch(() => {});
     return Response.redirect(`./?shared=1&id=${clientId}&n=${files.length}`, 303);
   } catch {
@@ -60,21 +60,28 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (event.request.method === 'GET') {
+    // Open instantly from the copy on the phone, and refresh that copy in the background.
+    // An update to the app therefore shows up the second time you open it.
     event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(SHELL).then((cache) => cache.put(event.request, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || Response.error()))
+      caches.open(SHELL).then(async (cache) => {
+        const cached = await cache.match(event.request, { ignoreSearch: true });
+        const fresh = fetch(event.request)
+          .then((res) => {
+            if (res.ok) cache.put(event.request.url.split('?')[0], res.clone()).catch(() => {});
+            return res;
+          })
+          .catch(() => null);
+        if (cached) {
+          event.waitUntil(fresh);
+          return cached;
+        }
+        return (await fresh) || Response.error();
+      })
     );
   }
 });
 
 // Android wakes the worker when the connection comes back.
 self.addEventListener('sync', (event) => {
-  if (event.tag === 'boxit-flush') event.waitUntil(Boxit.flush());
+  if (event.tag === 'boxit-flush') event.waitUntil(Boxit.flush().then((r) => r.settled));
 });

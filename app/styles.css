@@ -466,3 +466,8 @@ body.connecting { display: grid; place-items: center; min-height: 100dvh; paddin
 }
 
 .tagline { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; letter-spacing: -0.02em; margin-bottom: var(--space-3); }
+
+/* ---------- a save that is on screen but still on its way to the sheet ---------- */
+
+.card.pending { opacity: 0.78; }
+.saving { font-weight: 600; color: var(--primary); }

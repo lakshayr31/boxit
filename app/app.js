@@ -352,8 +352,87 @@ const SOURCE_NAMES = {
   tiktok: 'TikTok', github: 'GitHub', spotify: 'Spotify', upload: 'Screenshot', note: 'Note',
 };
 
-const state = { items: [], filter: 0, query: '', loaded: false };
+const state = { items: [], pending: [], filter: 0, query: '', loaded: false };
+const fresh = new Map(); // items the sheet confirmed moments ago: id -> { item, at }
+const pendingBlobs = new Map(); // screenshots still uploading: id -> image data
 const justSaved = new Set(); // ids that should land with the save animation, once
+
+// ---------- instant feedback: show a save before the sheet has confirmed it ----------
+
+function pendingToItems(entry) {
+  if (entry.op) return [];
+  const at = new Date(entry.queued_at || Date.now()).toISOString();
+  const files = entry.files || [];
+  if (files.length) {
+    const caption = [entry.note, entry.title, entry.text, entry.url].filter(Boolean).join('\n');
+    return files.map((f, i) => ({
+      id: files.length > 1 ? `${entry.client_id}-${i}` : entry.client_id,
+      saved_at: at, kind: (f.type || '').startsWith('image/') ? 'image' : 'file', source: 'upload',
+      title: f.name || '', note: i === 0 ? caption : '', pending: true, blob: f.blob,
+    }));
+  }
+  const match = [entry.url, entry.text, entry.title]
+    .map((v) => String(v || '').match(/https?:\/\/[^\s<>"']+/i))
+    .find(Boolean);
+  if (match) {
+    const url = match[0].replace(/[),.;!?\]]+$/, '');
+    let host = '';
+    let path = '';
+    try {
+      const parsed = new URL(url);
+      host = parsed.hostname.replace(/^www\./, '');
+      path = parsed.pathname === '/' ? '' : parsed.pathname;
+    } catch {
+      /* keep the raw link */
+    }
+    const source = /(^|\.)youtube\.com$|(^|\.)youtu\.be$/.test(host)
+      ? 'youtube'
+      : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : 'web';
+    return [{
+      id: entry.client_id, saved_at: at, kind: 'link', source, url,
+      title: entry.title && entry.title !== url ? entry.title : (host + path).slice(0, 120) || url,
+      note: entry.note || '', pending: true,
+    }];
+  }
+  const body = [entry.text || entry.title, entry.note].filter(Boolean).join('\n\n');
+  return body
+    ? [{ id: entry.client_id, saved_at: at, kind: 'note', source: 'note', note: body, pending: true }]
+    : [];
+}
+
+async function refreshPending() {
+  const entries = await Boxit.pendingAll().catch(() => []);
+  state.pending = entries.flatMap(pendingToItems);
+  for (const item of state.pending) if (item.blob) pendingBlobs.set(item.id, item.blob);
+}
+
+// The worker or this page announces each item the moment the sheet confirms it.
+async function onConfirmed(item) {
+  fresh.set(item.id, { item, at: Date.now() });
+  // Keep showing the screenshot we already have instead of downloading it back from Drive.
+  if (item.file_id && pendingBlobs.has(item.id)) {
+    try {
+      const cache = await caches.open('boxit-files');
+      await cache.put(`./_file/${encodeURIComponent(item.file_id)}`, new Response(pendingBlobs.get(item.id)));
+    } catch {
+      /* it will be fetched from Drive instead */
+    }
+    pendingBlobs.delete(item.id);
+  }
+  const index = state.items.findIndex((i) => i.id === item.id);
+  if (index >= 0) state.items[index] = item;
+  else state.items.unshift(item);
+  state.pending = state.pending.filter((p) => p.id !== item.id);
+  Boxit.kvSet('feed', state.items);
+  renderFeed();
+  updateProgress({ celebrate: true });
+}
+
+if (typeof BroadcastChannel !== 'undefined') {
+  new BroadcastChannel('boxit').addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'item' && event.data.item) onConfirmed(event.data.item);
+  });
+}
 
 function renderChips() {
   $('chips').replaceChildren(
@@ -434,7 +513,10 @@ function card(item) {
     node.classList.add('is-new');
   }
 
-  if (item.kind === 'image' && item.file_id) {
+  if (item.pending) node.classList.add('pending');
+  if (item.kind === 'image' && item.pending && item.blob) {
+    node.append(el('img', { class: 'shot', alt: 'Screenshot', src: URL.createObjectURL(item.blob) }));
+  } else if (item.kind === 'image' && item.file_id) {
     const img = el('img', { class: 'shot', alt: 'Screenshot', 'data-file': item.file_id });
     lazyShots.observe(img);
     node.append(img);
@@ -443,7 +525,9 @@ function card(item) {
   const body = el('div', { class: 'card-body' }, [
     el('div', { class: 'meta' }, [
       el('span', { class: 'src' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
-      !isNaN(when) && el('time', { text: when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }),
+      item.pending
+        ? el('span', { class: 'saving', text: 'Saving…' })
+        : !isNaN(when) && el('time', { text: when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }),
     ]),
   ]);
 
@@ -479,6 +563,8 @@ function card(item) {
   // Your own note spans the full card, under the title and thumbnail.
   if (item.kind !== 'note' && item.note) node.append(el('p', { class: 'note', text: item.note }));
 
+  if (item.pending) return node; // actions appear once the sheet has it
+
   const editor = el('div', { class: 'note-edit', hidden: true });
   const deleteButton = el('button', { class: 'act danger', type: 'button', 'aria-label': 'Delete' }, [icon('trash')]);
   let armTimer;
@@ -498,6 +584,7 @@ function card(item) {
     try {
       await Boxit.call('delete', { id: item.id });
       state.items = state.items.filter((i) => i.id !== item.id);
+      fresh.delete(item.id);
       Boxit.kvSet('feed', state.items);
       node.classList.add('leaving');
       setTimeout(() => node.remove(), reducedMotion ? 0 : 220);
@@ -559,13 +646,15 @@ function openEditor(editor, item) {
 
 function renderFeed() {
   const feed = $('feed');
-  if (!state.loaded && !state.items.length) {
+  const known = new Set(state.items.map((i) => i.id));
+  const all = state.pending.filter((p) => !known.has(p.id)).concat(state.items);
+  if (!state.loaded && !all.length) {
     feed.replaceChildren(...[0, 1, 2].map(() => el('div', { class: 'skeleton' })));
     return;
   }
 
   const query = state.query.toLowerCase();
-  const items = state.items.filter(
+  const items = all.filter(
     (item) =>
       FILTERS[state.filter].test(item) &&
       (!query ||
@@ -610,6 +699,16 @@ function renderFeed() {
 async function refreshFeed({ celebrate = false } = {}) {
   try {
     const { items } = await Boxit.call('list', { limit: 1000 });
+    // A list that was already on its way must not undo something confirmed in the meantime.
+    for (const [id, entry] of fresh) {
+      if (Date.now() - entry.at > 120000) {
+        fresh.delete(id);
+        continue;
+      }
+      const index = items.findIndex((i) => i.id === id);
+      if (index >= 0) items[index] = entry.item;
+      else items.unshift(entry.item);
+    }
     state.items = items;
     Boxit.kvSet('feed', items);
     // The first sync on a phone may bring in months of saves. Award those stamps quietly.
@@ -641,15 +740,20 @@ async function showWaiting() {
 
 async function upload({ announce, fromShare = false }) {
   if (announce) toast('Saving…', 15000);
-  const sent = await Boxit.flush().catch(() => 0);
+  await refreshPending();
+  renderFeed(); // the new save is on screen before the sheet answers
+
+  const { sent, settled } = await Boxit.flush().catch(() => ({ sent: 0, settled: Promise.resolve() }));
   const left = await showWaiting();
+  await refreshPending();
+  renderFeed();
   if (announce) {
     if (left) toast('Kept on this phone. It will upload when you are online.', 4500);
     else toast('Saved', 2200, true);
   }
-  await refreshFeed({ celebrate: !left && (sent > 0 || fromShare) });
-  // Titles and thumbnails arrive a moment after the save.
-  if (!left) setTimeout(() => refreshFeed(), 6000);
+  // Catch up with the sheet in the background; nothing on screen waits for this.
+  refreshFeed({ celebrate: !left && (sent > 0 || fromShare) });
+  settled.then(() => refreshFeed());
   return left;
 }
 
@@ -856,12 +960,18 @@ function offerNote(clientId, fileCount) {
     const note = input.value.trim();
     closeSheet(sheet);
     if (!note) return;
-    toast('Adding note…', 15000);
-    await Boxit.addNote(clientId, itemId, note).catch(() => {});
+    // Show the note straight away; it is queued on the phone until the sheet has it.
+    const shown = state.items.find((i) => i.id === itemId) || state.pending.find((i) => i.id === itemId);
+    if (shown) {
+      shown.note = [shown.note, note].filter(Boolean).join('\n\n');
+      if (fresh.has(itemId)) fresh.get(itemId).item = shown;
+      renderFeed();
+    }
+    toast('Note added', 2200, true);
+    const result = await Boxit.addNote(clientId, itemId, note).catch(() => null);
     const left = await showWaiting();
     if (left) toast('Note kept on this phone. It will upload when you are online.', 4500);
-    else toast('Note added', 2200, true);
-    refreshFeed();
+    if (result) result.settled.then(() => refreshFeed());
   };
 }
 
@@ -881,20 +991,20 @@ async function start() {
     return;
   }
 
+  const askForNote = shared === '1' && sharedId;
+  const sharedFiles = Number(params.get('n')) || 0;
+  if (askForNote) justSaved.add(sharedFiles > 1 ? `${sharedId}-0` : sharedId);
+
   $('app').hidden = false;
   buildChrome();
   renderChips();
   state.items = (await Boxit.kvGet('feed')) || [];
+  await refreshPending();
   renderFeed();
   await updateProgress({ celebrate: false });
 
   if (shared === '0') toast('Could not read what was shared');
-  const askForNote = shared === '1' && sharedId;
-  if (askForNote) {
-    const fileCount = Number(params.get('n')) || 0;
-    justSaved.add(fileCount > 1 ? `${sharedId}-0` : sharedId);
-    offerNote(sharedId, fileCount);
-  }
+  if (askForNote) offerNote(sharedId, sharedFiles);
   const left = await upload({ announce: shared === '1' && !askForNote, fromShare: shared === '1' });
   if (askForNote && left) $('saved-mark').replaceChildren(icon('clock'), 'Kept on this phone');
 }
