@@ -35,6 +35,7 @@ const ICONS = {
 const SOLID_ICONS = {
   flame: 'M12.4 2.2c.5 3.4 4.8 5.6 4.8 10.6a5.2 5.2 0 0 1-10.4 0c0-2.1.9-3.7 2.2-4.9.1 1.5.8 2.5 1.8 2.8-.4-3 .3-6 1.6-8.5z',
   play: 'M9.5 7.5v9l7.5-4.5z',
+  more: 'M5 10.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 0 0 0-3.6zM12 10.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 0 0 0-3.6zM19 10.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 0 0 0-3.6z',
 };
 
 function icon(name, className = '') {
@@ -505,6 +506,19 @@ const lazyShots = new IntersectionObserver(
   { rootMargin: '400px' }
 );
 
+// What to print large on a card that has no picture to show.
+function posterWord(item) {
+  if (item.kind === 'file') return (item.title || '').split('.').pop().toUpperCase().slice(0, 5) || 'File';
+  if (item.source === 'instagram') return /\/reels?\//.test(item.url || '') ? 'Reel' : 'Post';
+  if (item.source === 'reddit') return 'r/';
+  if (item.source === 'x') return 'Post';
+  try {
+    return new URL(item.url).hostname.replace(/^www\./, '');
+  } catch {
+    return sourceLabel(item);
+  }
+}
+
 function card(item) {
   const when = new Date(item.saved_at);
   const openUrl = safeLink(item.url) || safeLink(item.file_link);
@@ -513,65 +527,87 @@ function card(item) {
     justSaved.delete(item.id);
     node.classList.add('is-new');
   }
-
   if (item.pending) node.classList.add('pending');
-  if (item.kind === 'image' && item.pending && item.blob) {
-    node.append(el('img', { class: 'shot', alt: 'Screenshot', src: URL.createObjectURL(item.blob) }));
-  } else if (item.kind === 'image' && item.file_id) {
-    const img = el('img', { class: 'shot', alt: 'Screenshot', 'data-file': item.file_id });
-    lazyShots.observe(img);
-    node.append(img);
-  }
 
-  const body = el('div', { class: 'card-body' }, [
-    el('div', { class: 'meta' }, [
-      el('span', { class: 'src' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
-      item.pending
-        ? el('span', { class: 'saving', text: 'Saving…' })
-        : !isNaN(when) && el('time', { text: when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }),
-    ]),
-  ]);
+  const timeText = item.pending
+    ? 'Saving…'
+    : isNaN(when) ? '' : when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const actions = el('div', { class: 'actions', hidden: true });
+  const moreButton = el(
+    'button',
+    { class: 'more', type: 'button', 'aria-label': 'More actions', 'aria-expanded': 'false' },
+    [icon('more')]
+  );
+  moreButton.addEventListener('click', () => {
+    actions.hidden = !actions.hidden;
+    moreButton.setAttribute('aria-expanded', String(!actions.hidden));
+  });
 
   if (item.kind === 'note') {
-    if (item.title) body.append(el('h3', { class: 'title', text: item.title }));
-    body.append(el('p', { class: 'note plain', text: item.note || '' }));
+    // Your own words: no picture, just the text on marigold.
+    if (item.title) node.append(el('h3', { class: 'title note-title', text: item.title }));
+    node.append(
+      el('p', { class: 'note plain', text: item.note || '' }),
+      el('div', { class: 'note-meta' }, [
+        el('i', { class: 'dot note' }),
+        el('span', { class: 'grow', text: 'Note' }),
+        el('span', { class: item.pending ? 'saving' : '', text: timeText }),
+        !item.pending && moreButton,
+      ])
+    );
   } else {
-    if (item.kind !== 'image') {
-      const titleText = item.title || 'Untitled';
-      body.append(
-        el('h3', { class: 'title' }, [
-          openUrl
-            ? el('a', { href: openUrl, target: '_blank', rel: 'noopener noreferrer', text: titleText })
-            : document.createTextNode(titleText),
-        ])
-      );
+    // The picture fills the card; title and details sit on it over a black fade.
+    const poster = el('div', { class: `poster ${item.source}` });
+    const noPicture = () => {
+      poster.classList.add('no-image');
+      poster.querySelector('.poster-img')?.remove();
+    };
+    let picture = null;
+    if (item.kind === 'image' && item.pending && item.blob) {
+      picture = el('img', { class: 'poster-img shot', alt: 'Screenshot', src: URL.createObjectURL(item.blob) });
+    } else if (item.kind === 'image' && item.file_id) {
+      picture = el('img', { class: 'poster-img shot', alt: 'Screenshot', 'data-file': item.file_id });
+      lazyShots.observe(picture);
+    } else if (item.kind === 'link' && safeLink(item.image_url)) {
+      picture = el('img', {
+        class: 'poster-img', src: item.image_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
+      });
+      picture.addEventListener('error', noPicture);
     }
-    if (item.author) body.append(el('p', { class: 'byline', text: item.author }));
-    if (item.description) body.append(el('p', { class: 'desc', text: item.description }));
-  }
+    if (picture) poster.append(picture, el('div', { class: 'scrim-image' }));
+    else poster.classList.add('no-image');
 
-  const main = el('div', { class: 'card-main' }, [body]);
-  if (item.kind === 'link' && safeLink(item.image_url)) {
-    const wrap = el('div', { class: 'thumb-wrap' });
-    const img = el('img', {
-      class: 'thumb', src: item.image_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer',
-    });
-    img.addEventListener('error', () => wrap.remove());
-    wrap.append(img, item.source === 'youtube' ? icon('play', 'play') : '');
-    main.append(wrap);
+    const titleText = item.kind === 'image' ? '' : item.title || 'Untitled';
+    poster.append(
+      el('span', { class: 'poster-big', 'aria-hidden': 'true', text: posterWord(item) }),
+      item.source === 'youtube' && picture ? icon('play', 'play') : '',
+      el('span', { class: 'pill' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
+      !item.pending && moreButton,
+      el('div', { class: 'poster-text' }, [
+        titleText &&
+          el('h3', { class: 'title' }, [
+            openUrl
+              ? el('a', { href: openUrl, target: '_blank', rel: 'noopener noreferrer', text: titleText })
+              : document.createTextNode(titleText),
+          ]),
+        el('p', { class: 'sub' }, [
+          item.author && el('span', { class: 'by', text: item.author }),
+          el('span', { class: item.pending ? 'saving' : '', text: timeText }),
+        ]),
+      ])
+    );
+    node.append(poster);
+    if (item.note) node.append(el('p', { class: 'note', text: item.note }));
   }
-  node.append(main);
-  // Your own note spans the full card, under the title and thumbnail.
-  if (item.kind !== 'note' && item.note) node.append(el('p', { class: 'note', text: item.note }));
 
   if (item.pending) return node; // actions appear once the sheet has it
 
   const editor = el('div', { class: 'note-edit', hidden: true });
-  const deleteButton = el('button', { class: 'act danger', type: 'button', 'aria-label': 'Delete' }, [icon('trash')]);
+  const deleteButton = el('button', { class: 'act danger', type: 'button', 'aria-label': 'Delete' }, [icon('trash'), 'Delete']);
   let armTimer;
   const disarm = () => {
     deleteButton.classList.remove('armed');
-    deleteButton.replaceChildren(icon('trash'));
+    deleteButton.replaceChildren(icon('trash'), 'Delete');
   };
   deleteButton.addEventListener('click', async () => {
     if (!deleteButton.classList.contains('armed')) {
@@ -598,18 +634,17 @@ function card(item) {
     }
   });
 
-  node.append(
-    el('div', { class: 'actions' }, [
-      openUrl &&
-        el('a', { class: 'act open', href: openUrl, target: '_blank', rel: 'noopener noreferrer' }, [icon('open'), 'Open']),
-      el('button', { class: 'act', type: 'button', onclick: () => openEditor(editor, item) }, [
-        icon('pencil'),
-        item.kind === 'note' ? 'Edit' : item.note ? 'Edit note' : 'Add note',
-      ]),
-      deleteButton,
+  actions.append(
+    openUrl
+      ? el('a', { class: 'act open', href: openUrl, target: '_blank', rel: 'noopener noreferrer' }, [icon('open'), 'Open'])
+      : '',
+    el('button', { class: 'act', type: 'button', onclick: () => openEditor(editor, item) }, [
+      icon('pencil'),
+      item.kind === 'note' ? 'Edit' : item.note ? 'Edit note' : 'Add note',
     ]),
-    editor
+    deleteButton
   );
+  node.append(actions, editor);
   return node;
 }
 

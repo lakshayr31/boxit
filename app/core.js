@@ -2,7 +2,7 @@
 // Google Sheet, and the upload queue.
 const Boxit = (() => {
   // Bump this with every release. The app shows it, and the worker uses it to refresh its files.
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
   function openDb() {

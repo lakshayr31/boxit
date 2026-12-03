@@ -50,6 +50,8 @@
   --on-spark: #3b2a00;
   --danger: var(--tomato);
   --scrim: rgb(16 35 28 / 0.42);
+  /* Black fade behind white text that sits on a photo. Same in light and dark. */
+  --scrim-image: linear-gradient(to top, rgb(0 0 0 / 0.92) 0%, rgb(0 0 0 / 0.68) 40%, rgb(0 0 0 / 0) 100%);
 
   /* Where a save came from. Small identity marks only, never large fills. */
   --src-youtube: #e0392b;
@@ -112,6 +114,7 @@
   --touch: 48px;         /* smallest tap target */
   --page-max: 620px;
   --nav-height: 64px;
+  --poster-height: 236px; /* the picture area of a card */
   --z-header: 10;
   --z-nav: 20;
   --z-scrim: 30;
