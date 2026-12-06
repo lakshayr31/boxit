@@ -33,23 +33,32 @@ Rules:
 
 ## Type
 
-Two families, both open-licensed and bundled in `app/fonts/` so the app works offline.
+One typeface, **Figtree**, does all the work. This follows how production apps handle type:
+Zomato sets its whole app in one family (Okra) and builds hierarchy from weights and a numbered
+size scale, and Android's Material Design does the same with roles (title, body, label).
+Bricolage Grotesque survives only in the Boxit wordmark. Both fonts are open-licensed and
+bundled in `app/fonts/` so the app works offline.
 
-- **Bricolage Grotesque** (`--font-display`): headings, numbers, the wordmark, plain notes.
-- **Instrument Sans** (`--font-body`): everything you read or tap.
+| Token | Size | Role | Used for |
+| --- | --- | --- | --- |
+| `--text-xs` | 12 | Caption | Timestamps, stamp captions |
+| `--text-sm` | 13 | Label | Pills, chips, meta lines, section labels |
+| `--text-body` | 15 | Body | Descriptions, notes, buttons |
+| `--text-md` | 16 | Input and reading | Text fields, report body |
+| `--text-lg` | 17 | Title, medium | Card titles |
+| `--text-xl` | 20 | Title, large | Sheet and panel headings |
+| `--text-2xl` | 22 | Screen title | One per screen: a save's title, a report's title |
+| `--text-3xl` | 28 | Numeral | Big numbers only |
 
-| Token | Size | Used for |
-| --- | --- | --- |
-| `--text-xs` | 12 | Timestamps, stamp captions |
-| `--text-sm` | 14 | Meta, descriptions, button labels in cards |
-| `--text-md` | 16 | Body, inputs, buttons |
-| `--text-lg` | 18 | Card titles, report body |
-| `--text-xl` | 22 | Sheet and section headings |
-| `--text-2xl` | 28 | Wordmark, the week headline |
-| `--text-3xl` | 36 | Report title, big numbers |
+Rules:
 
-Headings are tight (`--leading-tight`, negative tracking). Report body uses `--leading-read` and a
-62-character measure. Labels are sentence case; nothing is set in all caps.
+- **Weight carries hierarchy.** Regular (400) for reading, medium (500) for secondary lines,
+  semibold (600) for titles, labels and buttons, bold (700) for the one screen title and numerals.
+- **Nothing is larger than 22px except numbers and the wordmark.**
+- **Titles are short.** Card titles clamp to two lines. Social posts whose page title is really
+  "Name on Instagram: caption" are shown as "Reel by Name", with the caption under Description.
+- **Long text folds.** A description over about six lines starts folded with "Show more".
+- Labels are sentence case; nothing is set in all caps. Times and counts use tabular figures.
 
 ## Space, shape, elevation
 
