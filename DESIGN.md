@@ -3,8 +3,8 @@
 Boxit is a collection: things you picked up through the week, boxed up in one place.
 The tagline is "Box it. Zip it. Close it." The design
 borrows from collecting. Days are **stamps** you fill, milestones are stamps you earn, and the
-palette is a field notebook's: chalk paper, pine ink, a fern green for action and a marigold for
-anything worth celebrating.
+palette is deliberately small: chalk paper, pine ink, one fern green for actions, and marigold
+kept for streaks and stamps.
 
 All values live in `app/tokens.css`. Component styles in `app/styles.css` only read tokens, so a
 change to a token changes the whole app.
@@ -20,15 +20,16 @@ change to a token changes the whole app.
 | `--text-soft` | Moss `#57685f` | `#94a59b` | Secondary text and icons |
 | `--border` | Mist `#dce2da` | `#25332b` | Outlines, dashed "not yet" states |
 | `--primary` | Fern `#17804f` | `#4cc38a` | Buttons, links, the selected tab |
-| `--spark` | Marigold `#ffb81c` | `#ffc53d` | Streak, filled stamps, your notes |
+| `--spark` | Marigold `#ffb81c` | `#ffc53d` | Streak and stamps only |
 | `--danger` | Tomato `#d93a3f` | `#ff7a7a` | Delete confirmation, errors |
 
 Rules:
 
 - **Fern means "you can press this".** Do not use it for decoration.
-- **Marigold means "yours" or "earned"**: your notes, filled day stamps, earned stamps, the streak.
+- **Marigold means "earned"**: filled day stamps, earned stamps and the streak. Nothing else.
+- **Everything else is neutral**: chalk, white, grey and pine. Notes, source pills and cards
+  without a picture carry no colour of their own.
 - **A dashed outline means "not yet"**: an empty day, a locked stamp, a save waiting to upload.
-- Source colours (`--src-youtube` and friends) appear only as the 8px dot beside the source name.
 
 ## Type
 
@@ -79,10 +80,10 @@ Cards put the picture first (layout B, chosen December 2026):
 - **Saves with a picture** (video thumbnails, article images, screenshots): the picture fills the
   card at `--poster-height`. The title, author and time sit on it in white, over the black fade
   `--scrim-image`, so they stay readable on any image. The source is a white pill in the top corner.
-- **Saves without a picture** (most Instagram links, some web pages): a tint of the source colour
-  with one big word ("Reel", "Post", or the site name) in place of the picture.
-- **Notes** drop the picture for a marigold card and display type: your own words.
-- **Your note on a save** is a marigold strip under the picture.
+- **Saves without a picture** (most Instagram links, some web pages): a grey panel with one big
+  word ("Reel", "Post", or the site name) in place of the picture.
+- **Notes** are plain white cards with your words in display type.
+- **Your note on a save** is a grey strip under the picture.
 - **Actions** (Open, Add note, Delete) are behind the "…" button, so the feed stays clean.
 
 ## Motion
@@ -98,7 +99,7 @@ Motion only answers something you did. Nothing animates on its own when a page l
 | `--ease-spring` | slight overshoot | Things that "land": new card, stamp, tick |
 
 **The save moment** is the one choreographed sequence: the tick draws, the new card lands at the
-top with a marigold ring that fades, and today's stamp and the streak counter pop.
+top with a green ring that fades, and today's stamp and the streak counter pop.
 
 With "reduce motion" switched on in Android, all of this is off and state changes are instant.
 
