@@ -249,7 +249,7 @@ textarea.field { min-height: 96px; resize: vertical; display: block; }
 
 .poster .play { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; padding: 13px; border-radius: var(--radius-full); background: rgb(0 0 0 / 0.6); color: var(--white); }
 
-.pill { position: absolute; left: var(--space-3); top: var(--space-3); display: inline-flex; align-items: center; gap: 6px; max-width: 62%; height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--white); color: var(--pine); font-size: var(--text-xs); font-weight: 600; }
+.pill { position: absolute; left: var(--space-3); top: var(--space-3); display: inline-flex; align-items: center; max-width: 62%; height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--white); color: var(--pine); font-size: var(--text-xs); font-weight: 600; }
 .pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .more { position: absolute; right: var(--space-2); top: var(--space-1); width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: var(--pine); }
@@ -272,35 +272,17 @@ textarea.field { min-height: 96px; resize: vertical; display: block; }
 .sub .by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub span:last-child { flex: none; }
 
-/* No picture available: a tint of the source colour and one big word instead. */
+/* No picture available: a quiet grey panel and one big word instead. */
 .poster-big { display: none; }
-.poster.no-image { --tint: var(--src-web); background: color-mix(in srgb, var(--tint) 16%, var(--surface)); color: var(--text); }
-.poster.no-image.youtube { --tint: var(--src-youtube); }
-.poster.no-image.instagram { --tint: var(--src-instagram); }
-.poster.no-image.x { --tint: var(--src-x); }
-.poster.no-image.reddit { --tint: var(--src-reddit); }
-.poster.no-image.linkedin { --tint: var(--src-linkedin); }
-.poster.no-image.upload { --tint: var(--src-upload); }
+.poster.no-image { background: var(--surface-sunken); color: var(--text); }
 .poster.no-image .scrim-image { display: none; }
 .poster.no-image .poster-big { display: block; position: absolute; left: var(--space-4); right: var(--space-4); top: 58px; font-family: var(--font-display); font-size: 48px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.88; }
 .poster.no-image .title { -webkit-line-clamp: 2; }
 
-.dot { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--src-web); flex: none; }
-.dot.youtube { background: var(--src-youtube); }
-.dot.instagram { background: var(--src-instagram); }
-.dot.x { background: var(--src-x); }
-.dot.reddit { background: var(--src-reddit); }
-.dot.linkedin { background: var(--src-linkedin); }
-.dot.upload { background: var(--src-upload); }
-.dot.note { background: currentColor; }
+/* Your note on a save: a quiet strip under the picture. */
+.note { margin: 0; padding: var(--space-3) var(--space-4); background: var(--surface-sunken); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Your note on a save: a marigold strip under the picture. */
-.note { margin: 0; padding: var(--space-3) var(--space-4); background: var(--spark-wash); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (prefers-color-scheme: light) { .note { color: var(--on-spark); } }
-
-/* A plain note is its own kind of card: your words on marigold, no picture. */
-.card--note { background: var(--spark-wash); box-shadow: none; border: 0; }
-@media (prefers-color-scheme: light) { .card--note { color: var(--on-spark); } }
+/* A plain note is its own kind of card: your words in display type, no picture. */
 .card--note .note-title { padding: var(--space-5) var(--space-4) 0; font-size: var(--text-md); }
 .card--note .note.plain { padding: var(--space-5) var(--space-4) var(--space-2); background: transparent; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; line-height: 1.25; }
 .note-meta { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-1) var(--space-1) var(--space-4); font-size: var(--text-xs); font-weight: 600; }
@@ -376,7 +358,7 @@ textarea.field { min-height: 96px; resize: vertical; display: block; }
 .prose ul, .prose ol { padding-left: var(--space-5); margin: var(--space-3) 0; }
 .prose li { margin: var(--space-2) 0; }
 .prose li::marker { color: var(--primary); }
-.prose blockquote { margin: var(--space-4) 0; padding: var(--space-3) var(--space-4); background: var(--spark-wash); border-radius: var(--radius-md); }
+.prose blockquote { margin: var(--space-4) 0; padding: var(--space-3) var(--space-4); background: var(--surface-sunken); border-radius: var(--radius-md); }
 .prose code { background: var(--surface-sunken); padding: 1px 6px; border-radius: var(--radius-sm); font-size: 0.9em; }
 .prose hr { border: 0; border-top: 1.5px dashed var(--border); margin: var(--space-8) 0; }
 
@@ -418,7 +400,6 @@ textarea.field { min-height: 96px; resize: vertical; display: block; }
 .badge-mark { width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--radius-full); border: 2px dashed var(--border); font-family: var(--font-display); font-weight: 800; font-size: var(--text-md); }
 .badge.earned { color: var(--text); }
 .badge.earned .badge-mark { border: 0; background: var(--spark); color: var(--on-spark); }
-.badge.earned.green .badge-mark { background: var(--primary); color: var(--on-primary); }
 
 /* ---------- toast ---------- */
 
@@ -467,7 +448,7 @@ body.connecting { display: grid; place-items: center; min-height: 100dvh; paddin
 
   /* The save moment: the new card lands, today's stamp pops, the tick draws. */
   .card.is-new { animation: card-land var(--dur-slow) var(--ease-spring); }
-  .card.is-new::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--spark); pointer-events: none; animation: ring-fade 1.6s ease-out forwards; }
+  .card.is-new::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--primary); pointer-events: none; animation: ring-fade 1.6s ease-out forwards; }
   .week-day.pop .stamp { animation: stamp-pop var(--dur-slow) var(--ease-spring); }
   .streak-pill.pop { animation: stamp-pop var(--dur-slow) var(--ease-spring); }
   .tick.draw path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw var(--dur-slow) var(--ease-out) 120ms forwards; }

@@ -53,16 +53,6 @@
   /* Black fade behind white text that sits on a photo. Same in light and dark. */
   --scrim-image: linear-gradient(to top, rgb(0 0 0 / 0.92) 0%, rgb(0 0 0 / 0.68) 40%, rgb(0 0 0 / 0) 100%);
 
-  /* Where a save came from. Small identity marks only, never large fills. */
-  --src-youtube: #e0392b;
-  --src-instagram: #c2338a;
-  --src-x: #3d4a44;
-  --src-reddit: #e8590c;
-  --src-linkedin: #2867b2;
-  --src-web: #3b7dd8;
-  --src-upload: #17804f;
-  --src-note: #c98a00;
-
   /* ---- Type ---- */
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -139,7 +129,6 @@
     --on-spark: #2a1e00;
     --danger: #ff7a7a;
     --scrim: rgb(0 0 0 / 0.6);
-    --src-x: #b9c4be;
     --shadow-card: none;
     --shadow-raised: 0 6px 18px rgb(0 0 0 / 0.5);
     --shadow-sheet: 0 -10px 40px rgb(0 0 0 / 0.6);

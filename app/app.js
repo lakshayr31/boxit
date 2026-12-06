@@ -235,10 +235,10 @@ const STAMPS = [
   { id: 'ten', mark: '10', name: 'Ten saved', need: 'Save 10 things', test: (s) => s.total >= 10 },
   { id: 'fifty', mark: '50', name: 'Fifty saved', need: 'Save 50 things', test: (s) => s.total >= 50 },
   { id: 'hundred', mark: '100', name: 'A hundred saved', need: 'Save 100 things', test: (s) => s.total >= 100 },
-  { id: 'streak3', mark: '3d', name: '3-day streak', need: 'Save 3 days running', green: true, test: (s) => s.best >= 3 },
-  { id: 'streak7', mark: '7d', name: '7-day streak', need: 'Save 7 days running', green: true, test: (s) => s.best >= 7 },
-  { id: 'streak30', mark: '30d', name: '30-day streak', need: 'Save 30 days running', green: true, test: (s) => s.best >= 30 },
-  { id: 'mix', mark: '×4', name: 'Wide net', need: '4 sources in one week', green: true, test: (s) => s.weekSources >= 4 },
+  { id: 'streak3', mark: '3d', name: '3-day streak', need: 'Save 3 days running', test: (s) => s.best >= 3 },
+  { id: 'streak7', mark: '7d', name: '7-day streak', need: 'Save 7 days running', test: (s) => s.best >= 7 },
+  { id: 'streak30', mark: '30d', name: '30-day streak', need: 'Save 30 days running', test: (s) => s.best >= 30 },
+  { id: 'mix', mark: '×4', name: 'Wide net', need: '4 sources in one week', test: (s) => s.weekSources >= 4 },
 ];
 
 let earned = null; // ids of stamps already awarded; null until loaded from the phone
@@ -325,7 +325,7 @@ function openProgress() {
       { class: 'badges' },
       STAMPS.map((stamp) => {
         const has = earned && earned.has(stamp.id);
-        return el('div', { class: `badge ${has ? 'earned' : ''} ${stamp.green ? 'green' : ''}`.trim() }, [
+        return el('div', { class: `badge ${has ? 'earned' : ''}`.trim() }, [
           el('div', { class: 'badge-mark', text: stamp.mark }),
           el('span', { text: has ? stamp.name : stamp.need }),
         ]);
@@ -559,7 +559,6 @@ function card(item) {
     node.append(
       el('p', { class: 'note plain', text: item.note || '' }),
       el('div', { class: 'note-meta' }, [
-        el('i', { class: 'dot note' }),
         el('span', { class: 'grow', text: 'Note' }),
         el('span', { class: item.pending ? 'saving' : '', text: timeText }),
         !item.pending && moreButton,
@@ -592,7 +591,7 @@ function card(item) {
       opener,
       el('span', { class: 'poster-big', 'aria-hidden': 'true', text: posterWord(item) }),
       item.source === 'youtube' && picture ? icon('play', 'play') : '',
-      el('span', { class: 'pill' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
+      el('span', { class: `pill ${item.source}` }, [el('span', { text: sourceLabel(item) })]),
       !item.pending && moreButton,
       el('div', { class: 'poster-text' }, [
         titleText && el('h3', { class: 'title', text: titleText }),
@@ -832,7 +831,7 @@ function renderDetail(item) {
 
   nodes.push(
     el('div', { class: 'detail-meta' }, [
-      el('span', { class: 'pill' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
+      el('span', { class: `pill ${item.source}` }, [el('span', { text: sourceLabel(item) })]),
       !isNaN(when) &&
         el('time', {
           text: when.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }),
@@ -858,16 +857,16 @@ function renderDetail(item) {
   }
 
   if (item.kind !== 'note' && item.description) {
-    nodes.push(el('h2', { class: 'detail-label', text: 'From the page' }), el('p', { class: 'detail-text', text: item.description }));
+    nodes.push(el('h2', { class: 'detail-label', text: 'Description' }), el('p', { class: 'detail-text', text: item.description }));
   }
 
   const editor = el('div', { class: 'note-edit detail-editor', hidden: true });
   const hasNote = Boolean(item.note);
   nodes.push(
     el('div', { class: 'detail-label-row' }, [
-      el('h2', { class: 'detail-label', text: item.kind === 'note' ? 'Note' : 'Your note' }),
+      el('h2', { class: 'detail-label', text: 'Note' }),
       el('button', { class: 'act', type: 'button', onclick: () => openEditor(editor, item) }, [
-        icon('pencil'), hasNote ? 'Edit' : 'Add a note',
+        icon('pencil'), hasNote ? 'Edit' : 'Add',
       ]),
     ]),
     hasNote ? el('p', { class: 'note detail-note', text: item.note }) : '',
@@ -875,7 +874,7 @@ function renderDetail(item) {
   );
 
   const extra = sharedExtra(item);
-  if (extra) nodes.push(el('h2', { class: 'detail-label', text: 'Shared with it' }), el('p', { class: 'detail-text', text: extra }));
+  if (extra) nodes.push(el('h2', { class: 'detail-label', text: 'Caption' }), el('p', { class: 'detail-text', text: extra }));
 
   const deleteButton = el('button', { class: 'btn btn-outline detail-delete', type: 'button' }, [icon('trash'), 'Delete']);
   let armTimer;
