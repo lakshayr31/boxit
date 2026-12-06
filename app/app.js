@@ -354,7 +354,7 @@ const SOURCE_NAMES = {
   tiktok: 'TikTok', github: 'GitHub', spotify: 'Spotify', upload: 'Screenshot', note: 'Note',
 };
 
-const state = { items: [], pending: [], filter: 0, query: '', loaded: false };
+const state = { items: [], pending: [], filter: 0, query: '', loaded: false, detailId: null, feedScroll: 0 };
 const fresh = new Map(); // items the sheet confirmed moments ago: id -> { item, at }
 const pendingBlobs = new Map(); // screenshots still uploading: id -> image data
 const justSaved = new Set(); // ids that should land with the save animation, once
@@ -543,8 +543,18 @@ function card(item) {
     moreButton.setAttribute('aria-expanded', String(!actions.hidden));
   });
 
+  // One tap anywhere on the card opens the full view of the save.
+  const opener = item.pending
+    ? ''
+    : el('button', {
+        class: 'card-open', type: 'button',
+        'aria-label': `Open details: ${item.title || item.note || sourceLabel(item)}`.slice(0, 120),
+        onclick: () => openDetail(item),
+      });
+
   if (item.kind === 'note') {
     // Your own words: no picture, just the text on marigold.
+    node.append(opener);
     if (item.title) node.append(el('h3', { class: 'title note-title', text: item.title }));
     node.append(
       el('p', { class: 'note plain', text: item.note || '' }),
@@ -579,17 +589,13 @@ function card(item) {
 
     const titleText = item.kind === 'image' ? '' : item.title || 'Untitled';
     poster.append(
+      opener,
       el('span', { class: 'poster-big', 'aria-hidden': 'true', text: posterWord(item) }),
       item.source === 'youtube' && picture ? icon('play', 'play') : '',
       el('span', { class: 'pill' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
       !item.pending && moreButton,
       el('div', { class: 'poster-text' }, [
-        titleText &&
-          el('h3', { class: 'title' }, [
-            openUrl
-              ? el('a', { href: openUrl, target: '_blank', rel: 'noopener noreferrer', text: titleText })
-              : document.createTextNode(titleText),
-          ]),
+        titleText && el('h3', { class: 'title', text: titleText }),
         el('p', { class: 'sub' }, [
           item.author && el('span', { class: 'by', text: item.author }),
           el('span', { class: item.pending ? 'saving' : '', text: timeText }),
@@ -663,6 +669,7 @@ function openEditor(editor, item) {
       item.note = area.value.trim();
       Boxit.kvSet('feed', state.items);
       renderFeed();
+      if (state.detailId === item.id) renderDetail(item);
       toast('Note saved', 2200, true);
     } catch {
       save.disabled = false;
@@ -761,6 +768,188 @@ async function refreshFeed({ celebrate = false } = {}) {
   renderFeed();
   await updateProgress({ celebrate });
 }
+
+// ---------- the full view of one save ----------
+
+function youtubeId(url) {
+  try {
+    const u = new URL(url);
+    const fromPath = u.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/);
+    const id = u.hostname === 'youtu.be' ? u.pathname.slice(1).split('/')[0] : fromPath ? fromPath[1] : u.searchParams.get('v');
+    return /^[\w-]{6,20}$/.test(id || '') ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+// Text that came along with the share and is not already shown somewhere else on the screen.
+function sharedExtra(item) {
+  const shown = [item.url, item.title, item.description, item.note].map((v) => (v || '').trim());
+  const lines = (item.shared_text || '')
+    .split('\n')
+    .map((line) => line.replace(item.url || '\u0000', '').trim())
+    .filter((line) => line && !shown.includes(line));
+  return lines.join('\n');
+}
+
+function renderDetail(item) {
+  const view = $('detail');
+  const when = new Date(item.saved_at);
+  const openUrl = safeLink(item.url) || safeLink(item.file_link);
+  const nodes = [
+    el('div', { class: 'detail-head' }, [
+      el('button', { class: 'btn btn-outline', type: 'button', onclick: () => history.back() }, [icon('back'), 'Saved']),
+    ]),
+  ];
+
+  // The thing itself: whole screenshot, whole preview image, or the video.
+  const videoId = item.source === 'youtube' ? youtubeId(item.url) : null;
+  if (item.kind === 'image' && item.file_id) {
+    const img = el('img', { class: 'detail-shot', alt: 'Screenshot' });
+    loadScreenshot(img, item.file_id);
+    nodes.push(el('figure', { class: 'detail-media' }, [img]));
+  } else if (safeLink(item.image_url)) {
+    const figure = el('figure', { class: `detail-media ${videoId ? 'is-video' : ''}` });
+    const img = el('img', { class: 'detail-img', src: item.image_url, alt: '', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => figure.remove());
+    figure.append(img);
+    if (videoId) {
+      const playButton = el('button', { class: 'detail-play', type: 'button', 'aria-label': 'Play video here' }, [icon('play')]);
+      playButton.addEventListener('click', () => {
+        figure.replaceChildren(
+          el('iframe', {
+            class: 'detail-video', title: item.title || 'Video', allowfullscreen: true,
+            allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+            referrerpolicy: 'strict-origin-when-cross-origin',
+            src: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1`,
+          })
+        );
+      });
+      figure.append(playButton);
+    }
+    nodes.push(figure);
+  }
+
+  nodes.push(
+    el('div', { class: 'detail-meta' }, [
+      el('span', { class: 'pill' }, [el('i', { class: `dot ${item.source}` }), el('span', { text: sourceLabel(item) })]),
+      !isNaN(when) &&
+        el('time', {
+          text: when.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }),
+        }),
+    ])
+  );
+
+  if (item.kind === 'note') {
+    if (item.title) nodes.push(el('h1', { class: 'detail-title', text: item.title }));
+  } else if (item.kind !== 'image' && item.title) {
+    nodes.push(el('h1', { class: 'detail-title', text: item.title }));
+  }
+  if (item.author) nodes.push(el('p', { class: 'detail-by', text: item.author }));
+  if (item.kind === 'link' && openUrl) {
+    let shownUrl = item.url;
+    try {
+      const u = new URL(item.url);
+      shownUrl = (u.hostname.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname)).slice(0, 80);
+    } catch {
+      /* show it as it is */
+    }
+    nodes.push(el('a', { class: 'detail-link', href: openUrl, target: '_blank', rel: 'noopener noreferrer', text: shownUrl }));
+  }
+
+  if (item.kind !== 'note' && item.description) {
+    nodes.push(el('h2', { class: 'detail-label', text: 'From the page' }), el('p', { class: 'detail-text', text: item.description }));
+  }
+
+  const editor = el('div', { class: 'note-edit detail-editor', hidden: true });
+  const hasNote = Boolean(item.note);
+  nodes.push(
+    el('div', { class: 'detail-label-row' }, [
+      el('h2', { class: 'detail-label', text: item.kind === 'note' ? 'Note' : 'Your note' }),
+      el('button', { class: 'act', type: 'button', onclick: () => openEditor(editor, item) }, [
+        icon('pencil'), hasNote ? 'Edit' : 'Add a note',
+      ]),
+    ]),
+    hasNote ? el('p', { class: 'note detail-note', text: item.note }) : '',
+    editor
+  );
+
+  const extra = sharedExtra(item);
+  if (extra) nodes.push(el('h2', { class: 'detail-label', text: 'Shared with it' }), el('p', { class: 'detail-text', text: extra }));
+
+  const deleteButton = el('button', { class: 'btn btn-outline detail-delete', type: 'button' }, [icon('trash'), 'Delete']);
+  let armTimer;
+  deleteButton.addEventListener('click', async () => {
+    if (!deleteButton.classList.contains('armed')) {
+      deleteButton.classList.add('armed');
+      deleteButton.replaceChildren(icon('trash'), 'Tap again to delete');
+      armTimer = setTimeout(() => {
+        deleteButton.classList.remove('armed');
+        deleteButton.replaceChildren(icon('trash'), 'Delete');
+      }, 3000);
+      return;
+    }
+    clearTimeout(armTimer);
+    deleteButton.disabled = true;
+    try {
+      await Boxit.call('delete', { id: item.id });
+      state.items = state.items.filter((i) => i.id !== item.id);
+      fresh.delete(item.id);
+      Boxit.kvSet('feed', state.items);
+      renderFeed();
+      updateProgress({ celebrate: false });
+      toast('Deleted');
+      history.back();
+    } catch {
+      deleteButton.disabled = false;
+      toast('Could not delete that');
+    }
+  });
+
+  const canShare = Boolean(navigator.share && safeLink(item.url));
+  nodes.push(
+    el('div', { class: 'detail-actions' }, [
+      openUrl &&
+        el('a', { class: 'btn btn-primary btn-block', href: openUrl, target: '_blank', rel: 'noopener noreferrer' }, [
+          icon('open'), item.kind === 'image' || item.kind === 'file' ? 'Open the file' : 'Open original',
+        ]),
+      el('div', { class: 'detail-actions-row' }, [
+        canShare &&
+          el('button', {
+            class: 'btn btn-outline', type: 'button',
+            onclick: () => navigator.share({ title: item.title || 'From Boxit', url: item.url }).catch(() => {}),
+          }, ['Share']),
+        deleteButton,
+      ]),
+    ])
+  );
+
+  view.replaceChildren(...nodes);
+}
+
+function openDetail(item) {
+  state.detailId = item.id;
+  state.feedScroll = scrollY;
+  history.pushState({ detail: item.id }, '');
+  renderDetail(item);
+  $('view-feed').hidden = true;
+  $('fab').hidden = true;
+  enter($('detail'));
+  scrollTo(0, 0);
+}
+
+function closeDetail() {
+  if (state.detailId === null) return;
+  state.detailId = null;
+  $('detail').hidden = true;
+  $('detail').replaceChildren(); // also stops a playing video
+  $('view-feed').hidden = false;
+  $('fab').hidden = false;
+  scrollTo(0, state.feedScroll);
+}
+
+// The phone's back button (or the Saved button) returns to the feed.
+window.addEventListener('popstate', closeDetail);
 
 // ---------- the upload queue ----------
 
@@ -931,6 +1120,9 @@ function showTab(tab) {
   for (const button of document.querySelectorAll('.tabs button')) {
     button.setAttribute('aria-selected', String(button.dataset.tab === tab));
   }
+  state.detailId = null;
+  $('detail').hidden = true;
+  $('detail').replaceChildren();
   $('view-feed').hidden = tab !== 'feed';
   $('fab').hidden = tab !== 'feed';
   $('reports').hidden = tab !== 'reports';
