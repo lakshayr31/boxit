@@ -100,7 +100,7 @@ document.addEventListener('keydown', (event) => {
 
 function confetti() {
   if (reducedMotion) return;
-  const colours = ['var(--spark)', 'var(--primary)', 'var(--danger)', 'var(--text)'];
+  const colours = ['var(--spark)', 'var(--primary)', 'var(--text)'];
   const box = $('confetti');
   const pieces = Array.from({ length: 28 }, (_, i) => {
     const piece = document.createElement('i');
