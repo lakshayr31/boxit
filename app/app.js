@@ -519,8 +519,34 @@ function posterWord(item) {
   }
 }
 
+// Clean wording for the screen. Social sites put the author and the whole caption into the
+// page title ('Name on Instagram: "caption…"'); split that up, and keep any title short.
+function present(item) {
+  let title = (item.title || '').trim();
+  let author = (item.author || '').trim();
+  let description = (item.description || '').trim();
+
+  // "1,204 likes, 33 comments - name on December 1, 2026: "caption"" -> caption
+  description = description.replace(/^[\d.,KkMm]+ likes?, [\d.,KkMm]+ comments? - .*?: /, '').replace(/^["“]|["”]\.?$/g, '');
+
+  const social = title.match(/^(.{1,80}?) on (Instagram|X|Twitter|Threads|TikTok|LinkedIn|Facebook): ["“]([\s\S]*?)["”]?$/);
+  if (social) {
+    author = social[1].trim();
+    if (social[3].trim().length > description.length) description = social[3].trim();
+    title = `${item.source === 'instagram' ? posterWord(item) : 'Post'} by ${author}`;
+  } else if (title.length > 110) {
+    if (!description) description = title;
+    const cut = title.slice(0, 90);
+    title = cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).replace(/[\s,;:.\-–]+$/, '') + '…';
+  }
+  // A site name repeated as the author adds nothing next to the platform pill.
+  if (author.toLowerCase() === sourceLabel(item).toLowerCase() || (author && title.includes(author))) author = '';
+  return { title, author, description };
+}
+
 function card(item) {
   const when = new Date(item.saved_at);
+  const shown = present(item);
   const openUrl = safeLink(item.url) || safeLink(item.file_link);
   const node = el('article', { class: `card card--${item.kind}` });
   if (justSaved.has(item.id)) {
@@ -548,7 +574,7 @@ function card(item) {
     ? ''
     : el('button', {
         class: 'card-open', type: 'button',
-        'aria-label': `Open details: ${item.title || item.note || sourceLabel(item)}`.slice(0, 120),
+        'aria-label': `Open details: ${shown.title || item.note || sourceLabel(item)}`.slice(0, 120),
         onclick: () => openDetail(item),
       });
 
@@ -586,7 +612,7 @@ function card(item) {
     if (picture) poster.append(picture, el('div', { class: 'scrim-image' }));
     else poster.classList.add('no-image');
 
-    const titleText = item.kind === 'image' ? '' : item.title || 'Untitled';
+    const titleText = item.kind === 'image' ? '' : shown.title || 'Untitled';
     poster.append(
       opener,
       el('span', { class: 'poster-big', 'aria-hidden': 'true', text: posterWord(item) }),
@@ -596,7 +622,7 @@ function card(item) {
       el('div', { class: 'poster-text' }, [
         titleText && el('h3', { class: 'title', text: titleText }),
         el('p', { class: 'sub' }, [
-          item.author && el('span', { class: 'by', text: item.author }),
+          shown.author && el('span', { class: 'by', text: shown.author }),
           el('span', { class: item.pending ? 'saving' : '', text: timeText }),
         ]),
       ])
@@ -783,7 +809,8 @@ function youtubeId(url) {
 
 // Text that came along with the share and is not already shown somewhere else on the screen.
 function sharedExtra(item) {
-  const shown = [item.url, item.title, item.description, item.note].map((v) => (v || '').trim());
+  const clean = present(item);
+  const shown = [item.url, item.title, item.description, item.note, clean.title, clean.description].map((v) => (v || '').trim());
   const lines = (item.shared_text || '')
     .split('\n')
     .map((line) => line.replace(item.url || '\u0000', '').trim())
@@ -839,12 +866,9 @@ function renderDetail(item) {
     ])
   );
 
-  if (item.kind === 'note') {
-    if (item.title) nodes.push(el('h1', { class: 'detail-title', text: item.title }));
-  } else if (item.kind !== 'image' && item.title) {
-    nodes.push(el('h1', { class: 'detail-title', text: item.title }));
-  }
-  if (item.author) nodes.push(el('p', { class: 'detail-by', text: item.author }));
+  const shown = present(item);
+  if (item.kind !== 'image' && shown.title) nodes.push(el('h1', { class: 'detail-title', text: shown.title }));
+  if (shown.author) nodes.push(el('p', { class: 'detail-by', text: shown.author }));
   if (item.kind === 'link' && openUrl) {
     let shownUrl = item.url;
     try {
@@ -856,8 +880,19 @@ function renderDetail(item) {
     nodes.push(el('a', { class: 'detail-link', href: openUrl, target: '_blank', rel: 'noopener noreferrer', text: shownUrl }));
   }
 
-  if (item.kind !== 'note' && item.description) {
-    nodes.push(el('h2', { class: 'detail-label', text: 'Description' }), el('p', { class: 'detail-text', text: item.description }));
+  if (item.kind !== 'note' && shown.description) {
+    const text = el('p', { class: 'detail-text', text: shown.description });
+    nodes.push(el('h2', { class: 'detail-label', text: 'Description' }), text);
+    // Long captions start folded so the note and buttons stay within reach.
+    if (shown.description.length > 320) {
+      text.classList.add('clamped');
+      const toggle = el('button', { class: 'act detail-more', type: 'button', text: 'Show more' });
+      toggle.addEventListener('click', () => {
+        const folded = text.classList.toggle('clamped');
+        toggle.textContent = folded ? 'Show more' : 'Show less';
+      });
+      nodes.push(toggle);
+    }
   }
 
   const editor = el('div', { class: 'note-edit detail-editor', hidden: true });

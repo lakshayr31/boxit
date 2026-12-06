@@ -12,9 +12,9 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("fonts/instrument-sans.woff2") format("woff2");
-  font-weight: 400 700;
+  font-family: "Figtree";
+  src: url("fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
   font-display: swap;
 }
 
@@ -54,21 +54,30 @@
   --scrim-image: linear-gradient(to top, rgb(0 0 0 / 0.92) 0%, rgb(0 0 0 / 0.68) 40%, rgb(0 0 0 / 0) 100%);
 
   /* ---- Type ---- */
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* One typeface does all the work, the way Zomato uses Okra and Android uses Roboto.
+     Hierarchy comes from weight and a short list of sizes, not from mixing fonts. */
+  --font-body: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque", var(--font-body); /* the Boxit wordmark only */
 
-  --text-xs: 0.75rem;    /* 12  timestamps, badge captions */
-  --text-sm: 0.875rem;   /* 14  meta, buttons */
-  --text-md: 1rem;       /* 16  body, inputs */
-  --text-lg: 1.125rem;   /* 18  card titles, report body */
-  --text-xl: 1.375rem;   /* 22  section headings */
-  --text-2xl: 1.75rem;   /* 28  wordmark, week headline */
-  --text-3xl: 2.25rem;   /* 36  report title, big numbers */
+  /* Sizes follow the roles in Material Design's type scale. */
+  --text-xs: 0.75rem;     /* 12  caption: timestamps, stamp captions */
+  --text-sm: 0.8125rem;   /* 13  label: pills, chips, meta, section labels */
+  --text-body: 0.9375rem; /* 15  body: descriptions, notes, buttons */
+  --text-md: 1rem;        /* 16  inputs and long reading */
+  --text-lg: 1.0625rem;   /* 17  title, medium: card titles */
+  --text-xl: 1.25rem;     /* 20  title, large: sheet and panel headings */
+  --text-2xl: 1.375rem;   /* 22  screen title: one per screen */
+  --text-3xl: 1.75rem;    /* 28  numerals only */
 
-  --leading-tight: 1.15;
+  --weight-regular: 400;  /* reading text */
+  --weight-medium: 500;   /* meta and secondary lines */
+  --weight-semibold: 600; /* titles, labels, buttons */
+  --weight-bold: 700;     /* the screen title and numerals */
+
+  --leading-tight: 1.2;
   --leading-snug: 1.3;
-  --leading-body: 1.5;
-  --leading-read: 1.65;
+  --leading-body: 1.45;
+  --leading-read: 1.6;
 
   /* ---- Space (4px grid) ---- */
   --space-1: 4px;
