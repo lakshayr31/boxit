@@ -15,6 +15,7 @@ Android share menu ──> Boxit app on your phone ──> script inside your sh
 | --- | --- |
 | `google/Code.gs` | The script you paste into your Google Sheet. It receives saves and writes rows. |
 | `app/` | The phone app. Plain files, no build step. Upload them to any free static host. |
+| `extension/` | The Chrome extension for saving from a computer. |
 | `app/tokens.css` | The design tokens: colours, type, spacing, motion. Change the look here. |
 | `DESIGN.md` | The design system: what each token and component is for. |
 
@@ -59,6 +60,27 @@ Any other static host works too. The app uses relative paths, so it runs from an
    (or tap Skip, or just leave), then go back. The save does not wait for the note.
 
 If you are offline, the save is kept on the phone and uploads when you are back online.
+
+### Part 4: your computer (Chrome extension)
+
+1. Download this repository (**Code → Download ZIP**) and unzip it.
+2. In Chrome open `chrome://extensions`, turn on **Developer mode** (top right), click
+   **Load unpacked** and pick the `extension` folder. Keep that folder where it is; Chrome
+   loads the extension from it each time.
+3. A settings page opens. Paste the same Web app URL and key as on your phone, click **Connect**.
+4. Pin Boxit to the toolbar (puzzle-piece icon → pin).
+
+Then, on any web page:
+
+- **Click the Boxit icon.** The page is saved straight away. The popup then lets you add a note,
+  save a screenshot of what's on screen, or undo.
+- **Alt+Shift+B** (Option+Shift+B on a Mac) saves the page without opening anything. A tick shows
+  on the icon. If the keys do nothing, set them at `chrome://extensions/shortcuts`.
+- **Right-click** a page, a link, or selected text → **Save … to Boxit**. Selected text is saved
+  as the note, in quotes.
+
+The URL and key are stored only in Chrome on that computer. A company-managed Chrome may block
+"Load unpacked"; in that case use a personal Chrome profile.
 
 ## Agents and the weekend report
 
