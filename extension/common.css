@@ -1,0 +1,35 @@
+/* Boxit extension styles. Same palette and typeface as the phone app (see DESIGN.md). */
+@font-face { font-family: "Figtree"; src: url("fonts/figtree.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f4ef; --surface: #ffffff; --sunken: #e8ece5; --text: #10231c; --soft: #57685f;
+  --border: #dce2da; --primary: #17804f; --primary-pressed: #0f5f3a; --on-primary: #ffffff; --danger: #d93a3f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1411; --surface: #16201b; --sunken: #111a16; --text: #e9f0ea; --soft: #94a59b;
+    --border: #25332b; --primary: #4cc38a; --primary-pressed: #3aa873; --on-primary: #06140d; --danger: #ff7a7a;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.45 "Figtree", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--primary); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-weight: 600; }
+.btn-primary { background: var(--primary); color: var(--on-primary); }
+.btn-primary:active { background: var(--primary-pressed); }
+.btn-outline { background: transparent; border: 1.5px solid var(--border); }
+.btn-quiet { background: transparent; color: var(--soft); padding: 0 8px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.field { width: 100%; min-height: 40px; padding: 8px 12px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px; }
+.field:focus { outline: none; border-color: var(--primary); }
+.soft { color: var(--soft); }
+.small { font-size: 13px; }
+.error { color: var(--danger); font-size: 13px; }

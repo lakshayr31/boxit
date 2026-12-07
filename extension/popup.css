@@ -1,0 +1,12 @@
+body { width: 340px; padding: 14px 16px 16px; }
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+header img { border-radius: 6px; }
+header h1 { flex: 1; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+main { display: grid; gap: 10px; }
+.status { font-size: 13px; font-weight: 600; color: var(--soft); }
+.status.done { color: var(--primary); }
+.status.failed { color: var(--danger); }
+.page-title { font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+#note-form { display: flex; gap: 8px; margin-top: 4px; }
+#note-form .field { flex: 1; min-width: 0; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

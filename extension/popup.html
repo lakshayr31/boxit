@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Boxit</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icon-48.png" alt="" width="24" height="24">
+    <h1>Boxit</h1>
+    <a id="open-app" class="small" target="_blank" rel="noopener">Open Boxit</a>
+  </header>
+
+  <main id="connect" hidden>
+    <p>Connect Boxit to your Google Sheet to start saving.</p>
+    <button id="connect-button" class="btn btn-primary" type="button">Connect</button>
+  </main>
+
+  <main id="blocked" hidden>
+    <p>This page can't be saved. Boxit saves web pages, not browser pages like new tabs or settings.</p>
+  </main>
+
+  <main id="saver" hidden>
+    <p id="status" class="status" role="status">Saving…</p>
+    <p id="page-title" class="page-title"></p>
+    <p id="page-host" class="soft small"></p>
+
+    <form id="note-form" autocomplete="off">
+      <input id="note" class="field" type="text" placeholder="Why this one?" aria-label="Note for this save" disabled>
+      <button id="note-button" class="btn btn-primary" type="submit" disabled>Add note</button>
+    </form>
+
+    <div class="row">
+      <button id="shot" class="btn btn-outline" type="button" disabled>Save a screenshot too</button>
+      <button id="undo" class="btn btn-quiet" type="button" disabled>Undo</button>
+    </div>
+    <p id="problem" class="error" hidden></p>
+  </main>
+
+  <script src="api.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

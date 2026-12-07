@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Boxit settings</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main>
+    <img src="icon-128.png" alt="" width="56" height="56">
+    <h1>Connect Boxit</h1>
+    <p class="soft">Use the same two values you pasted into Boxit on your phone. They stay on this computer.</p>
+
+    <form id="form" autocomplete="off">
+      <label for="url">Web app URL</label>
+      <input id="url" class="field" type="url" placeholder="https://script.google.com/macros/s/…/exec" required>
+
+      <label for="key">Key</label>
+      <input id="key" class="field" type="password" required>
+      <p class="soft small">Find it in your Boxit sheet: Boxit menu, Show my key.</p>
+
+      <label for="app-url">Boxit app address</label>
+      <input id="app-url" class="field" type="url">
+      <p class="soft small">Used by the "Open Boxit" link in the popup.</p>
+
+      <p id="result" class="small" role="status" hidden></p>
+      <button id="save" class="btn btn-primary" type="submit">Connect</button>
+    </form>
+
+    <h2>Ways to save</h2>
+    <ul>
+      <li><strong>Toolbar button:</strong> click the Boxit icon. Pin it from the puzzle-piece menu so it's always there.</li>
+      <li><strong>Keyboard:</strong> Alt+Shift+B saves the page without opening anything. Change the keys at chrome://extensions/shortcuts.</li>
+      <li><strong>Right-click:</strong> save the page, a link, or the text you've selected.</li>
+    </ul>
+  </main>
+  <script src="api.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+main { max-width: 480px; margin: 0 auto; padding: 40px 24px 56px; }
+main img { border-radius: 14px; display: block; }
+h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; margin: 16px 0 6px; }
+h2 { font-size: 17px; font-weight: 600; margin: 36px 0 8px; }
+label { display: block; font-size: 13px; font-weight: 600; margin: 18px 0 6px; }
+form .small { margin-top: 6px; }
+#save { margin-top: 20px; min-height: 44px; padding: 0 22px; }
+#result { margin-top: 16px; font-weight: 600; }
+#result.ok { color: var(--primary); }
+#result.bad { color: var(--danger); }
+ul { padding-left: 18px; margin: 0; }
+li { margin: 8px 0; }
