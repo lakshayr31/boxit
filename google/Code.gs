@@ -279,21 +279,26 @@ function meta_(html, key) {
   return '';
 }
 
-function lookUp_(url, source) {
-  const options = { muteHttpExceptions: true, followRedirects: true };
-  if (source === 'youtube') {
-    const res = UrlFetchApp.fetch(
-      'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), options
-    );
-    if (res.getResponseCode() === 200) {
-      const data = JSON.parse(res.getContentText());
-      return { title: data.title, author: data.author_name, image_url: data.thumbnail_url };
-    }
-  }
-  const res = UrlFetchApp.fetch(url, options);
+// Some sites answer a robot with their sign-in page instead of the post. Instagram does this
+// on and off. A sign-in page must never be stored as if it were the post.
+function isWall_(found) {
+  if (!found) return true;
+  const title = String(found.title || '').trim();
+  return /^(log ?in|sign ?up|sign in)\b[^a-z]*(instagram|facebook|threads)?$/i.test(title) ||
+    /^(instagram|facebook)$/i.test(title) ||
+    /^welcome back to instagram/i.test(String(found.description || '')) ||
+    /static\.cdninstagram\.com\/rsrc\.php/.test(String(found.image_url || ''));
+}
+
+function readPage_(url) {
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
   const type = String(res.getHeaders()['Content-Type'] || '');
-  if (res.getResponseCode() !== 200 || type.indexOf('html') === -1) return null;
-  const html = res.getContentText().slice(0, 600000);
+  if (res.getResponseCode() !== 200 || type.indexOf('html') === -1) return '';
+  return res.getContentText().slice(0, 600000);
+}
+
+function fromMeta_(html) {
+  if (!html) return null;
   const titleTag = html.match(/<title[^>]*>([^<]*)<\/title>/i);
   let image = meta_(html, 'og:image') || meta_(html, 'twitter:image');
   if (image.indexOf('//') === 0) image = 'https:' + image;
@@ -304,6 +309,81 @@ function lookUp_(url, source) {
     author: meta_(html, 'author') || meta_(html, 'og:site_name'),
     image_url: /^https:\/\//i.test(image) ? image : '',
   };
+}
+
+function text_(html) {
+  return decode_(String(html).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+}
+
+// Instagram's "embed" page is the one it gives other websites to show a post. It usually
+// opens without signing in, and carries the picture, who posted it and the caption.
+function fromInstagramEmbed_(html) {
+  if (!html) return null;
+  const img = html.match(/<img\b[^>]*class="[^"]*EmbeddedMediaImage[^"]*"[^>]*>/i);
+  const src = img && img[0].match(/\bsrc="([^"]+)"/i);
+  const user = html.match(/class="[^"]*\bUsername\b[^"]*"[^>]*>([\s\S]*?)<\/(?:a|span)>/i) ||
+    html.match(/class="[^"]*CaptionUsername[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
+  const captionBlock = html.match(/<div class="Caption"[^>]*>([\s\S]*?)<div class="CaptionComments"/i) ||
+    html.match(/<div class="Caption"[^>]*>([\s\S]*?)<\/div>/i);
+  const author = user ? text_(user[1]) : '';
+  let caption = captionBlock ? text_(captionBlock[1]) : '';
+  if (author && caption.indexOf(author) === 0) caption = caption.slice(author.length).trim();
+  const image = src ? decode_(src[1]) : '';
+  if (!image && !caption) return null;
+  return {
+    title: author ? author + ' on Instagram: "' + caption.slice(0, 200) + '"' : '',
+    description: caption,
+    author: 'Instagram',
+    image_url: /^https:\/\//i.test(image) ? image : '',
+  };
+}
+
+function lookUp_(url, source) {
+  if (source === 'youtube') {
+    const res = UrlFetchApp.fetch(
+      'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url),
+      { muteHttpExceptions: true, followRedirects: true }
+    );
+    if (res.getResponseCode() === 200) {
+      const data = JSON.parse(res.getContentText());
+      return { title: data.title, author: data.author_name, image_url: data.thumbnail_url };
+    }
+  }
+  if (source === 'instagram') {
+    // Drop the tracking part of the link, try the post, then the embed page.
+    const post = String(url).match(/^https?:\/\/[^\/]+\/(?:[^\/]+\/)?(p|reel|reels|tv)\/([\w-]+)/i);
+    const clean = post ? 'https://www.instagram.com/' + post[1].replace('reels', 'reel') + '/' + post[2] + '/' : url;
+    let found = null;
+    try { found = fromMeta_(readPage_(clean)); } catch (err) { found = null; }
+    if (!isWall_(found) && found.image_url) return found;
+    if (post) {
+      try {
+        const embedded = fromInstagramEmbed_(readPage_(clean + 'embed/captioned/'));
+        if (embedded && !isWall_(embedded)) return embedded;
+      } catch (err) { /* fall through */ }
+    }
+    return isWall_(found) ? null : found;
+  }
+  const found = fromMeta_(readPage_(url));
+  return isWall_(found) ? null : found;
+}
+
+// Instagram's picture links stop working after a few days, so keep our own copy in Drive.
+function keepPicture_(imageUrl, id) {
+  try {
+    const res = UrlFetchApp.fetch(imageUrl, { muteHttpExceptions: true, followRedirects: true });
+    if (res.getResponseCode() !== 200) return null;
+    const blob = res.getBlob();
+    const type = String(blob.getContentType() || '').toLowerCase();
+    if (type.indexOf('image/') !== 0 || blob.getBytes().length > MAX_VIEW_BYTES) return null;
+    blob.setName('preview-' + id);
+    const file = DriveApp.getFolderById(
+      PropertiesService.getScriptProperties().getProperty('FOLDER_ID')
+    ).createFile(blob);
+    return { file_id: file.getId(), file_type: type };
+  } catch (err) {
+    return null;
+  }
 }
 
 function enrich_(req) {
@@ -319,7 +399,13 @@ function enrich_(req) {
   } catch (err) {
     found = null; // the site refused or timed out; the link is saved either way
   }
-  if (!found) return { enriched: false };
+  const wasWall = isWall_({ title: item.title, description: item.description, image_url: item.image_url });
+  if (!found && !wasWall) return { enriched: false };
+
+  let kept = null;
+  if (found && found.image_url && item.source === 'instagram' && !item.file_id) {
+    kept = keepPicture_(found.image_url, safeId_(req.id));
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -327,15 +413,28 @@ function enrich_(req) {
     row = findRow_(sheet, req.id); // rows may have moved while we were fetching
     if (!row) return { enriched: false };
     item = rowToItem_(sheet.getRange(row, 1, 1, COLS.length).getValues()[0]);
-    if (found.title) item.title = found.title.slice(0, 300);
-    if (found.description) item.description = found.description.slice(0, 600);
-    if (found.author) item.author = found.author.slice(0, 120);
-    if (found.image_url) item.image_url = found.image_url.slice(0, 2000);
+    if (wasWall) {
+      // An earlier try stored the sign-in page. Wipe that, whatever happens next.
+      item.title = fallbackTitle_(item.url);
+      item.description = '';
+      item.author = '';
+      item.image_url = '';
+    }
+    if (found) {
+      if (found.title) item.title = found.title.slice(0, 300);
+      if (found.description) item.description = found.description.slice(0, 600);
+      if (found.author) item.author = found.author.slice(0, 120);
+      if (found.image_url) item.image_url = found.image_url.slice(0, 2000);
+      if (kept) {
+        item.file_id = kept.file_id;
+        item.file_type = kept.file_type;
+      }
+    }
     sheet.getRange(row, 1, 1, COLS.length).setValues([itemToRow_(item)]);
   } finally {
     lock.releaseLock();
   }
-  return { enriched: true, item: item };
+  return { enriched: Boolean(found), item: item };
 }
 
 // ---------- read, edit, delete ----------
