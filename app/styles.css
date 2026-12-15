@@ -496,6 +496,8 @@ body.connecting { display: grid; place-items: center; min-height: 100dvh; paddin
 .detail-media.is-video { aspect-ratio: 16 / 9; }
 .detail-media.is-video .detail-img { height: 100%; object-fit: cover; }
 .detail-video { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.detail-media.is-embed { background: var(--surface); }
+.detail-embed { display: block; width: 100%; height: min(78vh, 640px); border: 0; }
 .detail-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; display: grid; place-items: center; border: 0; border-radius: var(--radius-full); background: rgb(0 0 0 / 0.65); color: var(--white); }
 .detail-play .icon { width: 32px; height: 32px; }
 

@@ -478,6 +478,7 @@ function sourceLabel(item) {
 const safeLink = (url) => (/^https?:\/\//i.test(url || '') ? url : null);
 
 // Screenshots live in your Drive. Fetch each once, then keep a copy on the phone.
+// So are the pictures of Instagram posts, because Instagram's own picture links expire.
 async function loadScreenshot(img, fileId) {
   try {
     const cache = await caches.open('boxit-files');
@@ -491,6 +492,7 @@ async function loadScreenshot(img, fileId) {
     }
     img.src = URL.createObjectURL(await res.blob());
   } catch {
+    img.dispatchEvent(new Event('error'));
     img.remove();
   }
 }
@@ -519,12 +521,24 @@ function posterWord(item) {
   }
 }
 
+// Some sites hand a robot their sign-in page instead of the post.
+const isSignInPage = (item) =>
+  /^(log ?in|sign ?up|sign in)\b[^a-z]*(instagram|facebook|threads)?$/i.test((item.title || '').trim()) ||
+  /^welcome back to instagram/i.test(item.description || '');
+
 // Clean wording for the screen. Social sites put the author and the whole caption into the
 // page title ('Name on Instagram: "caption…"'); split that up, and keep any title short.
 function present(item) {
   let title = (item.title || '').trim();
   let author = (item.author || '').trim();
   let description = (item.description || '').trim();
+
+  // No preview yet (or a sign-in page was stored in its place): say what it is, plainly.
+  if (isSignInPage(item) || (item.source === 'instagram' && /^instagram\.com\//.test(title))) {
+    if (isSignInPage(item)) description = '';
+    title = item.source === 'instagram' ? `Instagram ${posterWord(item).toLowerCase()}` : '';
+    author = '';
+  }
 
   // "1,204 likes, 33 comments - name on December 1, 2026: "caption"" -> caption
   description = description.replace(/^[\d.,KkMm]+ likes?, [\d.,KkMm]+ comments? - .*?: /, '').replace(/^["“]|["”]\.?$/g, '');
@@ -596,12 +610,17 @@ function card(item) {
     const noPicture = () => {
       poster.classList.add('no-image');
       poster.querySelector('.poster-img')?.remove();
+      poster.querySelector('.scrim-image')?.remove();
     };
     let picture = null;
     if (item.kind === 'image' && item.pending && item.blob) {
       picture = el('img', { class: 'poster-img shot', alt: 'Screenshot', src: URL.createObjectURL(item.blob) });
     } else if (item.kind === 'image' && item.file_id) {
       picture = el('img', { class: 'poster-img shot', alt: 'Screenshot', 'data-file': item.file_id });
+      lazyShots.observe(picture);
+    } else if (item.kind === 'link' && item.file_id) {
+      picture = el('img', { class: 'poster-img', alt: '', 'data-file': item.file_id });
+      picture.addEventListener('error', noPicture);
       lazyShots.observe(picture);
     } else if (item.kind === 'link' && safeLink(item.image_url)) {
       picture = el('img', {
@@ -792,6 +811,45 @@ async function refreshFeed({ celebrate = false } = {}) {
   state.loaded = true;
   renderFeed();
   await updateProgress({ celebrate });
+  repairPreviews();
+}
+
+// Instagram turns the preview lookup away about half the time. Quietly ask again for the
+// saves that still have no preview: a few per visit, spaced out, and not forever.
+const REPAIR = { perVisit: 4, gapMs: 20 * 60 * 1000, maxTries: 10, maxAgeMs: 90 * 24 * 3600 * 1000 };
+let repairing = false;
+
+function needsPreview(item) {
+  if (item.kind !== 'link' || item.pending || !item.url) return false;
+  if (Date.now() - new Date(item.saved_at).getTime() > REPAIR.maxAgeMs) return false;
+  if (isSignInPage(item)) return true;
+  if (item.source === 'instagram') return !item.file_id; // its own picture links expire
+  return !item.image_url && /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(item.title || '') && !/\s/.test(item.title || '');
+}
+
+async function repairPreviews() {
+  if (repairing || !navigator.onLine) return;
+  repairing = true;
+  try {
+    const log = (await Boxit.kvGet('repair')) || {};
+    const due = state.items
+      .filter(needsPreview)
+      .filter((i) => !log[i.id] || (log[i.id].n < REPAIR.maxTries && Date.now() - log[i.id].at > REPAIR.gapMs))
+      .slice(0, REPAIR.perVisit);
+    for (const item of due) {
+      log[item.id] = { n: ((log[item.id] || {}).n || 0) + 1, at: Date.now() };
+      await Boxit.kvSet('repair', log);
+      const result = await Boxit.call('enrich', { id: item.id }).catch(() => null);
+      if (!result || !result.item) continue;
+      const index = state.items.findIndex((i) => i.id === item.id);
+      if (index < 0) continue;
+      state.items[index] = result.item;
+      Boxit.kvSet('feed', state.items);
+      renderFeed();
+    }
+  } finally {
+    repairing = false;
+  }
 }
 
 // ---------- the full view of one save ----------
@@ -805,6 +863,38 @@ function youtubeId(url) {
   } catch {
     return null;
   }
+}
+
+// Instagram lets other sites show a public post in a frame. It loads straight from this
+// phone, so it works even when the preview lookup was turned away.
+function instagramEmbed(item) {
+  if (item.source !== 'instagram') return null;
+  const post = String(item.url || '').match(/^https?:\/\/[^/]+\/(?:[^/]+\/)?(p|reel|reels|tv)\/([\w-]+)/i);
+  if (!post) return null;
+  const kind = post[1].toLowerCase() === 'reels' ? 'reel' : post[1].toLowerCase();
+  return `https://www.instagram.com/${kind}/${post[2]}/embed/${present(item).description ? '' : 'captioned/'}`;
+}
+
+function instagramFrame(item, src) {
+  const frame = el('iframe', {
+    class: 'detail-embed', title: present(item).title || 'Instagram post', allowfullscreen: true,
+    allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+    referrerpolicy: 'strict-origin-when-cross-origin', scrolling: 'no', src,
+  });
+  // The frame reports its own height once it has laid itself out.
+  const onMessage = (event) => {
+    if (event.origin !== 'https://www.instagram.com' || event.source !== frame.contentWindow) return;
+    if (!frame.isConnected) return window.removeEventListener('message', onMessage);
+    try {
+      const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      const height = Number(data && data.type === 'MEASURE' && data.details && data.details.height);
+      if (height > 100 && height < 4000) frame.style.height = `${Math.ceil(height)}px`;
+    } catch {
+      /* not a size message */
+    }
+  };
+  window.addEventListener('message', onMessage);
+  return frame;
 }
 
 // Text that came along with the share and is not already shown somewhere else on the screen.
@@ -834,10 +924,16 @@ function renderDetail(item) {
     const img = el('img', { class: 'detail-shot', alt: 'Screenshot' });
     loadScreenshot(img, item.file_id);
     nodes.push(el('figure', { class: 'detail-media' }, [img]));
-  } else if (safeLink(item.image_url)) {
+  } else if (instagramEmbed(item) && !item.file_id && !safeLink(item.image_url)) {
+    // No picture was found for this one, so show the post itself.
+    nodes.push(el('figure', { class: 'detail-media is-embed' }, [instagramFrame(item, instagramEmbed(item))]));
+  } else if (item.file_id || safeLink(item.image_url)) {
     const figure = el('figure', { class: `detail-media ${videoId ? 'is-video' : ''}` });
-    const img = el('img', { class: 'detail-img', src: item.image_url, alt: '', referrerpolicy: 'no-referrer' });
+    const img = item.file_id
+      ? el('img', { class: 'detail-img', alt: '' })
+      : el('img', { class: 'detail-img', src: item.image_url, alt: '', referrerpolicy: 'no-referrer' });
     img.addEventListener('error', () => figure.remove());
+    if (item.file_id) loadScreenshot(img, item.file_id);
     figure.append(img);
     if (videoId) {
       const playButton = el('button', { class: 'detail-play', type: 'button', 'aria-label': 'Play video here' }, [icon('play')]);
@@ -850,6 +946,18 @@ function renderDetail(item) {
             src: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1`,
           })
         );
+      });
+      figure.append(playButton);
+    } else if (instagramEmbed(item)) {
+      const playButton = el('button', { class: 'detail-play', type: 'button', 'aria-label': 'Show the post here' }, [icon('play')]);
+      playButton.addEventListener('click', () => {
+        figure.classList.add('is-embed');
+        figure.replaceChildren(instagramFrame(item, instagramEmbed(item)));
+      });
+      // If the picture cannot load, fall back to the post itself instead of an empty space.
+      img.addEventListener('error', () => {
+        const fallback = el('figure', { class: 'detail-media is-embed' }, [instagramFrame(item, instagramEmbed(item))]);
+        $('detail').querySelector('.detail-head')?.after(fallback);
       });
       figure.append(playButton);
     }
