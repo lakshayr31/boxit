@@ -454,6 +454,21 @@ function renderChips() {
   );
 }
 
+// On a wide screen a few saves per day would leave the grid mostly empty, so group by week.
+const wideScreen = window.matchMedia('(min-width: 900px)');
+
+function weekLabel(date) {
+  const monday = (d) => {
+    const m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+    return m;
+  };
+  const weeksAgo = Math.round((monday(new Date()) - monday(date)) / (7 * 24 * 3600 * 1000));
+  if (weeksAgo <= 0) return 'This week';
+  if (weeksAgo === 1) return 'Last week';
+  return `Week of ${monday(date).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+}
+
 function dayLabel(date) {
   const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((start(new Date()) - start(date)) / 86400000);
@@ -571,7 +586,10 @@ function card(item) {
 
   const timeText = item.pending
     ? 'Saving…'
-    : isNaN(when) ? '' : when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    : isNaN(when) ? ''
+    : wideScreen.matches
+      ? when.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+      : when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const actions = el('div', { class: 'actions', hidden: true });
   const moreButton = el(
     'button',
@@ -768,7 +786,7 @@ function renderFeed() {
   let lastDay = '';
   for (const item of items) {
     const date = new Date(item.saved_at);
-    const day = isNaN(date) ? 'Earlier' : dayLabel(date);
+    const day = isNaN(date) ? 'Earlier' : wideScreen.matches ? weekLabel(date) : dayLabel(date);
     if (day !== lastDay) {
       nodes.push(el('h2', { class: 'day', text: day }));
       lastDay = day;
@@ -777,12 +795,14 @@ function renderFeed() {
   }
   nodes.push(
     el('div', { class: 'foot' }, [
-      el('button', { class: 'btn btn-quiet', type: 'button', text: 'Disconnect this phone', onclick: disconnect }),
+      el('button', { class: 'btn btn-quiet', type: 'button', text: wideScreen.matches ? 'Disconnect this computer' : 'Disconnect this phone', onclick: disconnect }),
       el('p', { class: 'version', text: `Boxit v${Boxit.version}` }),
     ])
   );
   feed.replaceChildren(...nodes);
 }
+
+wideScreen.addEventListener('change', () => renderFeed());
 
 async function refreshFeed({ celebrate = false } = {}) {
   try {
