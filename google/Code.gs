@@ -459,7 +459,9 @@ function note_(req) {
     // A note added right after sharing is added to what is there, never written over it.
     if (req.append) {
       const existing = plain_(range.getValue()).trim();
-      if (existing && note) note = existing + '\n\n' + note;
+      // The phone sends a note again if it never heard back, so the same note must not land twice.
+      const already = existing === note || existing.slice(-(note.length + 2)) === '\n\n' + note;
+      if (existing && note && !already) note = existing + '\n\n' + note;
       else if (existing) note = existing;
     }
     range.setValue(cell_(note, 8000));
