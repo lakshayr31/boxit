@@ -802,6 +802,12 @@ function renderFeed() {
   feed.replaceChildren(...nodes);
 }
 
+// A note that was sent twice by a retry shows once.
+function tidyNote(note) {
+  const parts = String(note || '').split('\n\n');
+  return parts.filter((part, i) => i === 0 || part.trim() !== parts[i - 1].trim()).join('\n\n');
+}
+
 wideScreen.addEventListener('change', () => renderFeed());
 
 async function refreshFeed({ celebrate = false } = {}) {
@@ -817,6 +823,7 @@ async function refreshFeed({ celebrate = false } = {}) {
       if (index >= 0) items[index] = entry.item;
       else items.unshift(entry.item);
     }
+    for (const item of items) item.note = tidyNote(item.note);
     state.items = items;
     Boxit.kvSet('feed', items);
     // The first sync on a phone may bring in months of saves. Award those stamps quietly.
